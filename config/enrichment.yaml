@@ -1,0 +1,100 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# Stage 2 (enrichment) settings. Read on every run; edit freely.
+# Changing this file makes stage 2 (and so stage 3) "stale" in `tripcoach status`.
+# Data-quality thresholds (GPS accuracy, usable share, ...) stay in config.py.
+# Detection thresholds for stage 3 live in config/thresholds.yaml.
+
+cache_dir: cache                     # relative to the tripcoach home folder
+
+http:
+  # Sent with every request. Generic on purpose: no personal contact details.
+  user_agent: "ticket-coach/0.1.0 (+https://github.com/tanmaip/ticket-coach)"
+  timeout_s: 120
+  retries: 4                         # attempts after the first one
+  backoff_s: [10, 30, 60, 120]       # wait before each retry
+  min_interval_s: 5                  # never send two requests closer than this
+
+overpass:
+  url: "https://overpass-api.de/api/interpreter"
+  # Trip bounding box padding. Matches neighbor_search_m, so the same road gets
+  # the same neighbor-inferred limit whichever trip fetched the map.
+  bbox_padding_m: 2000
+  bbox_round_deg: 0.005              # cache key: bbox rounded outward to this grid (~500 m)
+
+map_match:
+  candidate_radius_m: 25             # ways farther than this from a fix are ignored
+  distance_weight: 0.6               # score = distance part + heading part
+  heading_weight: 0.4
+  against_oneway_penalty_deg: 60     # driving against a one-way's direction counts as this much worse
+  switch_margin: 0.15                # a new way must beat the current one by this much to switch
+  low_speed_mph: 3                   # below this the GPS course is unreliable: keep the previous segment
+  wrong_way_min_confidence: 0.8      # travelAgainstOneway, distanceToSignalM and distanceToStopSignM
+                                     # are only recorded at or above this snap confidence
+  stop_sign_end_window_m: 30         # a stop node without a direction tag counts only within this
+                                     # distance of the end of the way you are driving toward
+  neighbor_search_m: 2000            # untagged way: look this far along the same road for tagged neighbors
+
+school_zone_radius_m: 150
+
+weather:
+  forecast_url: "https://api.open-meteo.com/v1/forecast"
+  archive_url: "https://archive-api.open-meteo.com/v1/archive"
+  archive_min_age_days: 5            # trips older than this use the archive (it lags a few days)
+  round_deg: 0.1                     # cache key: midpoint rounded to this (~11 km)
+  low_visibility_m: 304.8            # 1000 ft: visibilityUnder1000ft (v1.1)
+
+sun:
+  sunrise_sunset_elevation_deg: -0.833   # sun's centre at this elevation = sunrise / sunset
+  # Texas Transportation Code definition of "nighttime": starts one-half hour after
+  # sunset and ends one-half hour before sunrise. headlightsRequired is true
+  # in that window (and whenever the sun is below the threshold outside the
+  # normal day cycle).
+  headlights_buffer_min: 30
+  glare_min_elevation_deg: 0
+  glare_max_elevation_deg: 15
+  glare_max_azimuth_diff_deg: 30
+
+# Inferred speed limits (mph) by OSM highway class, used only when a way has
+# no maxspeed tag. TEXAS DEFAULTS. These are EDITABLE ASSUMPTIONS, not legal
+# limits: Texas prima facie limits are 30 mph in an urban district, 70 mph on
+# numbered highways and 60 mph elsewhere outside urban districts, 15 mph in
+# alleys; the values below pick typical urban-area postings. A class missing
+# here (or null) gives limitSource "unknown".
+inferred_speed_limits_mph:
+  motorway: 65
+  motorway_link: 45
+  trunk: 60
+  trunk_link: 40
+  primary: 45
+  primary_link: 35
+  secondary: 40
+  secondary_link: 30
+  tertiary: 35
+  tertiary_link: 30
+  unclassified: 30
+  residential: 30
+  living_street: 20
+  service: 15
+  track: null
+
+# --- Added in enrichment v1.1 ---------------------------------------------
+
+jurisdiction:
+  # US Census TIGER/Line boundaries, downloaded once into cache/tiger/.
+  county_url: "https://www2.census.gov/geo/tiger/TIGER2024/COUNTY/tl_2024_us_county.zip"
+  place_url: "https://www2.census.gov/geo/tiger/TIGER2024/PLACE/tl_2024_{statefp}_place.zip"
+  source_label: "US Census TIGER/Line 2024"
+
+school_zones:
+  radius_m: 300                      # a road segment within this of a school is a candidate zone
+  default_limit_mph: 20              # zone limit used when neither confirmed_zones.yaml nor OSM gives one
+
+glare:
+  max_cloud_cover_pct: 40            # glareLikely needs the sky mostly clear
+
+motion:
+  output_hz: 10                      # motion_10hz.jsonl sample rate
+  smooth_s: 0.25                     # smoothing for horizontal g
+  still_max_g: 0.02                  # "still": user acceleration below this ...
+  still_max_rotation_rad_s: 0.05     # ... and rotation below this

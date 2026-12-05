@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# Who would likely enforce, and which court, by where the car was.
+# Always reported as LIKELY: patrol areas and court venues have exceptions.
+# {city} and {county} are filled in from the Census boundaries.
+
+inside_city:
+  agencies: ["{city} Police Department", "Texas Department of Public Safety", "{county} County Sheriff's Office"]
+  courts: ["{city} Municipal Court", "{county} County Justice of the Peace Court"]
+
+outside_city:                        # unincorporated
+  agencies: ["{county} County Sheriff's Office", "{county} County Constable", "Texas Department of Public Safety"]
+  courts: ["{county} County Justice of the Peace Court"]

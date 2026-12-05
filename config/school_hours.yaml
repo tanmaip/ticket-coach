@@ -1,0 +1,34 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# School bell windows for school zones. EDITED BY HAND.
+#
+# `default` applies to every school unless a school (by OSM id or exact name)
+# or its district is listed below. Times are local to `timezone`.
+# schoolZoneActive is true inside a window on a school day, false otherwise.
+# The school year and holidays below are PLACEHOLDERS for a typical Texas
+# district: replace them with your district's calendar.
+
+default:
+  timezone: America/Chicago
+  weekdays: [mon, tue, wed, thu, fri]
+  school_year:
+    - {from: 2026-08-12, to: 2027-05-28}
+  holidays:
+    - {from: 2026-09-07, to: 2026-09-07}   # Labor Day
+    - {from: 2026-11-23, to: 2026-11-27}   # Thanksgiving week
+    - {from: 2026-12-21, to: 2027-01-01}   # winter break
+    - {from: 2027-01-18, to: 2027-01-18}   # MLK Day
+    - {from: 2027-03-15, to: 2027-03-19}   # spring break
+  windows:
+    - {label: morning, start: "07:00", end: "09:00"}
+    - {label: afternoon, start: "14:30", end: "16:30"}
+
+districts: {}
+#  example_isd:
+#    windows:
+#      - {label: morning, start: "07:15", end: "08:15"}
+
+schools: {}
+#  "way/123456789":                 # an id from 02_enriched/context.json → schoolZones
+#    name: Example Elementary School
+#    district: example_isd            # or give `windows:` directly

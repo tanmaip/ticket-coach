@@ -1,0 +1,98 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# Stage 3 (event detection) thresholds. Every number a rule uses is here.
+# Changing this file makes stage 3 "stale" in `tripcoach status`.
+# Weight never changes confidence: confidence = how sure the data is;
+# weight = how much the event matters.
+
+merge_gap_s: 10                 # inside a rule: detection stretches closer than this are joined
+event_merge_gap_s: 60           # same-type events less than this apart are combined into one event
+                                # (worst values kept, durations added up)
+low_confidence_max_weight: medium   # a low-confidence event is never weighted above this
+moving_mph: 3                   # "moving" for drowsiness, phone and stop checks
+
+# Detectors that are not verified yet: their events are capped at "worth a look" and
+# low weight, and go to `tripcoach review` until you confirm them. Set verified: true
+# once a detector has been checked against real trips.
+detectors:
+  phone_in_hand: {verified: false}
+  yawn: {verified: false}
+
+speeding:
+  over_mph: 5                   # at least this many mph over the limit ...
+  min_duration_s: 5             # ... for at least this long (GPS Doppler speed only)
+  # Duration sets a cap on confidence and the base weight:
+  duration_bands:               # [min seconds, confidence cap, weight]
+    - [5, low, low]             # 5–14 s: possible
+    - [15, medium, medium]      # 15–59 s
+    - [60, high, high]          # 60 s and more
+  mph_over_bands: [[1, 10], [11, 15], [16, 20], [21, 999]]   # citation bands, by peak mph over
+  high_confidence_min_snap: 0.8 # user-confirmed / OSM limits need this snap confidence for "high"
+  gentle_g: 0.10                # wording of the acceleration sentence: gentle < 0.10 g,
+  moderate_g: 0.25              # moderate < 0.25 g, otherwise hard
+
+school_zone_speeding:
+  over_mph: 1                   # over the zone limit by more than this ...
+  min_duration_s: 3             # ... for at least this long, while schoolZoneActive is true
+  # Only mapped (medium) or confirmed (high) zones produce violations. A candidate zone
+  # (a school within 300 m, no mapped or confirmed rule) becomes a review question instead.
+
+stop_sign:
+  before_m: 30                  # window: from 30 m before the stop node ...
+  after_m: 20                   # ... to 20 m after it
+  full_stop_mph: 1              # minimum speed at or below this = full stop
+  rolling_max_mph: 7            # 1–7 mph = rolling stop; above = ran it
+  stillness_s: 0.5              # or the accelerometer was still this long = full stop
+
+red_light:
+  before_s: 3                   # light state seen red in the 3 s before crossing the stop line
+  min_speed_mph: 5              # crossing faster than this
+  right_turn_deg: [45, 135]     # course change to the right within 6 s = right turn
+  right_turn_window_s: 6
+  right_on_red_stop_mph: 1      # right on red counts as "without stopping" above this minimum
+  min_red_frames: 2             # the light must read red in this many camera frames (seconds);
+                                # fewer = a review question only
+
+following:
+  headway_s: 1.0                # time gap to the lead vehicle under this ...
+  min_duration_s: 3             # ... for at least this long ...
+  min_speed_mph: 25             # ... above this speed
+  steady_track_s: 2             # the lead vehicle must be tracked in every frame for this long first
+  max_distance_jump: 0.5        # a frame whose distance differs from both neighbours by more than
+                                # this share is a detection glitch and is dropped
+
+phone:
+  min_duration_s: 3             # phone-in-hand episode longer than this ...
+  min_speed_mph: 8              # ... above this speed. Always low confidence (detector unverified).
+
+seat_belt:
+  min_duration_s: 10            # unbuckled this long while moving (only if calibration passed)
+  min_speed_mph: 10
+
+wrong_way:
+  min_duration_s: 3             # travelAgainstOneway true this long
+
+harsh:
+  g: 0.30                       # harsh acceleration / braking / cornering threshold ...
+  min_duration_s: 0.3           # ... sustained this long
+  gps_confirm_share: 0.5        # acceleration / braking also needs the GPS speed change to reach
+                                # this share of the threshold (filters phone wobble and bumps)
+  link_window_s: 10             # linked to an incident within this → that incident's weight +1
+  drowsy_link_window_s: 60      # harsh event within 60 s of drowsiness → drowsiness weight +1
+  cut_in_before_s: 3            # cut-in within 3 s before hard braking → braking weight none
+
+drowsiness:
+  eyes_closed_s: 2              # eyes closed this many consecutive seconds while moving
+  yawns_in_window: 3            # this many yawns ...
+  yawn_window_s: 600            # ... within 10 minutes (moving, face tracked) = risk factor
+
+good_habits:
+  school_zone_target_mph: 20    # "slowed to about 20 mph" ...
+  school_zone_tolerance_mph: 3  # ... within this
+  smooth_max_g: 0.25            # smooth acceleration: 95% of GPS-measured speed-ups under this ...
+  smooth_percentile: 0.95
+  smooth_brief_harsh_s: 1.0     # ... and harsh accelerations only brief ones (under this long) ...
+  smooth_brief_harsh_per_15min: 1   # ... at most this many per 15 minutes
+  held_limit_min_share: 0.90    # held the limit: at or under it (+ tolerance) this share of moving time ...
+  held_limit_tolerance_mph: 3   # GPS speed within this of the limit counts as holding it
+  held_limit_min_minutes: 2     # ... over at least this much moving time on high-confidence roads

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use or build on this work, please cite it as below."
+title: "Ticket Coach: trip data to possible tickets and good driving habits"
+authors:
+  - family-names: Potluri
+    given-names: Tanmai
+version: 0.1.0
+date-released: 2026-12-04
+repository-code: "https://github.com/tanmaip/ticket-coach"
+license: Apache-2.0

@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# What each violation could be cited as in Texas (couldBeCited).
+# Statute references are for orientation only: VERIFY BEFORE RELYING ON THEM.
+
+speeding: {offense: "Speeding", statute: "Texas Transportation Code 545.351 / 545.352"}
+school_zone_speeding: {offense: "Speeding in a school zone", statute: "Texas Transportation Code 545.352 (school zone limit); fines may be doubled"}
+stop_sign: {offense: "Failure to stop at a stop sign", statute: "Texas Transportation Code 544.010"}
+red_light: {offense: "Failure to stop at a red light", statute: "Texas Transportation Code 544.007"}
+right_on_red: {offense: "Right turn on red without stopping", statute: "Texas Transportation Code 544.007"}
+following_too_closely: {offense: "Following too closely", statute: "Texas Transportation Code 545.062"}
+school_zone_phone: {offense: "Use of a wireless communication device in an active school crossing zone", statute: "Texas Transportation Code 545.425"}
+seat_belt: {offense: "No seat belt", statute: "Texas Transportation Code 545.413"}
+wrong_way: {offense: "Driving the wrong way on a one-way road", statute: "Texas Transportation Code 545.059"}
+prohibited_turn: {offense: "Disregarding a turn restriction (traffic-control device)", statute: "Texas Transportation Code 544.004"}

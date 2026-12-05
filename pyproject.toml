@@ -1,0 +1,34 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ticket-coach"
+version = "0.1.0"
+description = "Ticket Coach: trip data to possible tickets and good driving habits"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "LICENSE-docs", "NOTICE"]
+authors = [{ name = "Tanmai Potluri" }]
+requires-python = ">=3.9"
+dependencies = ["pandas>=1.5", "numpy>=1.23", "PyYAML>=6.0", "astral>=3.2", "Jinja2>=3.1", "Pillow>=10",
+                "anthropic>=0.125", "playwright>=1.45", "timezonefinder>=6.5"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.urls]
+Repository = "https://github.com/tanmaip/ticket-coach"
+
+[project.scripts]
+tripcoach = "tripcoach.cli:main"
+
+[tool.setuptools]
+py-modules = ["config"]
+packages = ["tripcoach", "tripcoach.detect", "tripcoach.report", "pipeline", "pipeline.enrich", "trip_analysis"]
+
+[tool.setuptools.package-data]
+tripcoach = ["assets/*"]

@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# Stage 4: the trip report (04_report/report.html and report.pdf).
+
+privacy:
+  trim_ends: true          # hide the first and last stretch of the route on the map (near home / work)
+  trim_m: 500              # how much to hide at each end, in metres
+
+map:
+  # Basemap tiles, downloaded once into cache/tiles/ so the PDF needs no internet.
+  # OpenStreetMap standard tiles (tile usage policy: low volume, cached, identified
+  # client). Lightened on the map so the route and markers stand out, also in grayscale.
+  tile_url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+  tile_cache: osm
+  tile_size: 256
+  attribution: "© OpenStreetMap contributors"
+  width_px: 960            # drawn at 2x, shown at half size
+  min_height_px: 400       # the height follows the route's shape, within these limits
+  max_height_px: 500
+  max_zoom: 16
+  basemap_fade: 0.35       # 0 = tiles as-is, 1 = white
+  arrows: 4                # direction arrowheads along the route (3–5)
+
+coaching:
+  enabled: true            # needs ANTHROPIC_API_KEY in .env in the repo folder (never commit .env)
+  model: claude-opus-5-5
+  effort: low              # short coaching lines; raise to medium for longer reasoning
+  max_tokens: 4000
+  timeout_s: 90
+  max_line_chars: 130      # a coaching line longer than this falls back to the template text (keeps the report at 2 pages)

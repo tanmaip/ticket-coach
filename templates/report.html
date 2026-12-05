@@ -1,0 +1,206 @@
+{# Copyright (c) 2026 Tanmai Potluri
+   SPDX-License-Identifier: Apache-2.0 #}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip report · {{ header.date }}</title>
+<style>
+  @page { size: letter; margin: 0.45in 0.5in; }
+  :root {
+    --ink: #1a1a1a; --muted: #555; --line: #d9d9d9; --soft: #f5f5f4;
+    --orange: #c2410c; --orange-soft: #fff1e8; --green: #2b8a3e; --green-soft: #ebf7ee; --grey: #6e6e6e;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0 auto; max-width: 7.5in; padding: 16px 0 24px; color: var(--ink); background: #fff;
+         font: 12.5px/1.45 Inter, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  @media print { body { padding: 0; } }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 17px; margin: 12px 0 6px; padding-bottom: 4px; border-bottom: 2px solid var(--ink); break-after: avoid; }
+  h3 { font-size: 14px; margin: 10px 0 4px; break-after: avoid; }
+  .muted { color: var(--muted); }
+
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+           padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  header .line { font-size: 14px; margin-top: 3px; }
+  header .right { text-align: right; font-size: 12px; color: var(--muted); }
+  header .right b { color: var(--ink); font-weight: 600; }
+
+  .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+  .strip > div { border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; line-height: 1.3; }
+  .strip .icon { float: right; color: var(--ink); margin: 1px 0 0 6px; }
+  .strip .icon svg { display: block; }
+  .strip .k { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .strip .v { font-weight: 600; font-size: 13px; margin-top: 1px; }
+  .strip .d { font-size: 12px; color: var(--muted); }
+
+  .top { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; align-items: start; }
+  figure { margin: 0; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 6px; }
+  .nomap { height: 280px; display: flex; align-items: center; justify-content: center; background: var(--soft);
+           border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .tile { border: 1px solid var(--line); border-radius: 6px; padding: 8px 6px; text-align: center; }
+  .tile .n { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .tile .l { font-size: 12px; color: var(--muted); line-height: 1.2; }
+  .tile.ticket { border: 2px solid var(--orange); } .tile.ticket .n { color: var(--orange); }
+  .tile.habit { border: 2px dashed var(--green); } .tile.habit .n { color: var(--green); }
+  .onething { margin-top: 10px; background: #1f1f1f; color: #fff; border-radius: 8px; padding: 12px 13px; }
+  .onething .k { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #cfcfcf; }
+  .onething .v { font-size: 14px; font-weight: 600; margin-top: 4px; line-height: 1.4; }
+  .onething .note { font-size: 12px; color: #cfcfcf; margin-top: 6px; font-style: italic; }
+
+  /* Markers, matching the map: shapes differ so they read in grayscale. */
+  .mk { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px;
+        font-weight: 700; font-size: 12px; }
+  .mk.ticket { background: var(--orange); color: #fff; border-radius: 50%; }
+  .mk.look { background: #fff; color: var(--ink); border: 3px solid var(--grey); border-radius: 50%; }
+  .mk.habit { background: var(--green); color: #fff; border-radius: 5px; }
+  .mk.arrow { color: #1c64dc; font-size: 15px; width: auto; height: auto; }
+  .mk.se { width: 18px; height: 18px; font-size: 12px; }
+  .mk.start { border: 2px solid var(--ink); border-radius: 50%; }
+  .mk.end { background: var(--ink); color: #fff; }
+
+  .keep { border: 2px solid var(--green); background: var(--green-soft); border-radius: 8px; padding: 10px 12px; break-inside: avoid; }
+  .keep h3 { margin: 0 0 6px; color: var(--green); }
+  .habit-item { display: flex; gap: 9px; padding: 4px 0; break-inside: avoid; }
+  .habit-item + .habit-item { border-top: 1px solid #cde8d3; }
+  .habit-item .t { font-weight: 600; }
+  .habit-item .meta { font-size: 12px; color: var(--muted); }
+  .empty { color: var(--muted); font-style: italic; }
+
+  .card { border: 1px solid var(--line); border-radius: 8px; margin: 5px 0; break-inside: avoid; page-break-inside: avoid; }
+  .card.possible_ticket { border-left: 6px solid var(--orange); }
+  .card.worth_a_look { border-left: 6px double var(--grey); }
+  .card .head { display: flex; align-items: center; gap: 9px; padding: 6px 10px 1px; }
+  .card .title { font-weight: 700; font-size: 13.5px; flex: 1; }
+  .card .title .sub { font-weight: 400; color: var(--muted); }
+  .chip { font-size: 12px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .chip.possible_ticket { border-color: var(--orange); color: var(--orange); background: var(--orange-soft); font-weight: 600; }
+  .badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+  .badge.high { background: var(--ink); color: #fff; border: 2px solid var(--ink); }
+  .badge.medium { color: var(--ink); border: 2px solid var(--ink); }
+  .badge.low { color: var(--muted); border: 2px dashed var(--grey); }
+  .card .hl { padding: 0 10px 1px 36px; font-size: 12.5px; line-height: 1.35; }
+  .card .why { padding: 0 10px 4px 41px; font-size: 12px; color: var(--muted); }
+  .card .grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; margin: 2px 10px 5px 36px;
+                border-top: 1px solid #efefef; padding-top: 2px; line-height: 1.35; }
+  .card .cell { padding: 1px 0; font-size: 12px; }
+  .card .cell.wide { grid-column: 1 / -1; }
+  .card .cell .k { color: var(--muted); margin-right: 5px; }
+  .card .cell .k::after { content: ":"; }
+
+  .tile .u { font-size: 12px; color: var(--muted); margin-top: 5px; text-align: center; }
+  .legend .item { display: inline-flex; align-items: center; gap: 5px; }
+  .card .occ { margin: 1px 10px 2px 36px; font-size: 12px; color: var(--ink); display: flex; flex-wrap: wrap; column-gap: 12px; }
+  .card .occ span { white-space: nowrap; }
+  .card .occ .c { font-weight: 600; }
+  .lines p { margin: 3px 0; }
+  .lines b { font-weight: 600; }
+  footer { break-inside: avoid; margin-top: 8px; padding-top: 5px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  footer .big { font-weight: 700; color: var(--ink); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Trip report</h1>
+    <div class="line">{{ header.date }} · {{ header.times }} · {{ header.duration }} · {{ header.distance }}</div>
+  </div>
+  <div class="right">Trip <b>{{ tripId }}</b><br>{{ header.county }}</div>
+</header>
+
+<section class="strip">
+  {% for b in strip %}
+  <div>{% if b.icon %}<span class="icon" data-icon="{{ b.iconName }}">{{ b.icon }}</span>{% endif %}<div class="k">{{ b.label }}</div><div class="v">{{ b.value }}</div><div class="d">{{ b.detail }}</div></div>
+  {% endfor %}
+</section>
+
+<section class="top">
+  <figure>
+    {% if map %}<img src="{{ map }}" alt="Route map with numbered event markers">{% else %}<div class="nomap">Map unavailable</div>{% endif %}
+    <div class="legend">
+      {% for l in legend %}<span class="item"><i class="mk {{ l.style }}">{{ l.label }}</i> {{ l.text }}</span>{% endfor %}
+      <span class="item"><i class="mk se start">S</i><i class="mk se end">E</i> start / end</span>
+      <span class="item"><i class="mk arrow">▶</i> direction</span>
+      {% if mapInfo.trimmedM %}<span class="item">First and last {{ mapInfo.trimmedM }} m hidden for privacy</span>{% endif %}
+    </div>
+  </figure>
+  <div>
+    <div class="tiles">
+      <div class="tile ticket"><div class="n">{{ counts.tickets }}</div><div class="l">possible ticket{{ "s" if counts.tickets != 1 }}</div></div>
+      <div class="tile habit"><div class="n">{{ counts.habits }}</div><div class="l">good habit{{ "s" if counts.habits != 1 }}</div></div>
+    </div>
+    <div class="onething">
+      <div class="k">One thing for next time</div>
+      <div class="v">{{ oneThing }}</div>
+      {% if coachingNote %}<div class="note">{{ coachingNote|capitalize }}: template text shown.</div>{% endif %}
+    </div>
+  </div>
+</section>
+
+<h2>Identified events</h2>
+
+<section class="keep">
+  <h3>Keep doing this</h3>
+  {% for h in habits %}
+  <div class="habit-item">
+    <i class="mk habit">{{ h.letter }}</i>
+    <div>
+      <div class="t">{{ h.label }} <span class="muted">· {{ h.time }}{% if h.place %} · {{ h.place }}{% endif %} · {{ h.confidence|capitalize }} confidence</span></div>
+      <div>{% if h.sentence != h.description %}{{ h.sentence }} {% endif %}<span class="meta">Measured: {{ h.measured }}.</span></div>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty">No good habits were measured on this trip.</div>
+  {% endfor %}
+  {% if moreHabits %}
+  <div class="meta muted" style="font-size:12px;margin-top:4px">
+    Also:
+    {% for h in moreHabits %}<span>{{ h.letter }} · {{ h.label|lower }} ({{ h.time }}){{ "; " if not loop.last }}</span>{% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+<h3>To fix</h3>
+{% for c in cards %}
+<article class="card {{ c.category }}">
+  <div class="head">
+    <i class="mk {{ 'ticket' if c.category == 'possible_ticket' else 'look' }}">{{ c.n }}</i>
+    <div class="title">{{ c.label }} <span class="sub">· {{ c.countText }}</span></div>
+    <span class="chip {{ c.category }}">{{ "Possible ticket" if c.category == "possible_ticket" else "Worth a look" }}</span>
+    <span class="badge {{ c.confidence }}">{{ c.confidence|capitalize }} confidence</span>
+  </div>
+  <div class="hl">{{ c.headline }}</div>
+  {% if c.count > 1 %}<div class="occ">{% for o in c.occurrences %}<span{% if o.confirmed %} class="c" title="confirmed by you"{% endif %}>{{ o.time }} {{ o.road }}: {{ o.value }}</span>{% endfor %}</div>{% endif %}
+  <div class="grid">
+    {% for k, v, wide in c.rows %}<div class="cell{{ ' wide' if wide }}"><span class="k">{{ k }}</span>{{ v }}</div>{% endfor %}
+  </div>
+</article>
+{% else %}
+<p class="empty">No possible tickets on this trip.</p>
+{% endfor %}
+{% if moreGroups %}<p class="muted" style="margin:4px 0">More possible tickets: {{ moreGroups }}.</p>{% endif %}
+
+<section class="lines">
+  <p><b>Unconfirmed ({{ counts.unconfirmed }}, not counted as tickets):</b> {{ unconfirmedLine if unconfirmedLine else "none" }}.{% if openQuestions %} {{ openQuestions }} question{{ "s" if openQuestions != 1 }} open: run <i>tripcoach review {{ tripId }}</i>.{% endif %}</p>
+  {% if dismissedLine %}<p><b>Dismissed by driver:</b> {{ dismissedLine }}.</p>{% endif %}
+  <p><b>Not checked on this trip:</b> {{ notChecked|join("; ") if notChecked else "nothing; every check ran" }}.</p>
+</section>
+
+<footer>
+  <span class="big">Coaching, not a citation.</span>
+  Sensor, camera and map data can be wrong; doubtful events count only once you confirm them. Agency and court are likely, not certain.
+  {% if coachingSource == "claude" %}Coaching lines by Claude, from the event data only.{% endif %}
+  Data: {{ sources|join("; ") }}.
+  <span class="credit">Generated with Ticket Coach, by Tanmai Potluri.</span>
+</footer>
+
+</body>
+</html>

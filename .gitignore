@@ -1,0 +1,21 @@
+# Private trip data and caches: never commit
+trips/
+cache/
+out/
+output/
+
+# Secrets
+.env
+.env.*
+
+# Python and build output
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# OS
+.DS_Store

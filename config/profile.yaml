@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# Who drove and in what: written into every trip's trips/<trip_id>/trip.json at import.
+# Day reports and routine-route coaching group trips by these ids later. Ids only:
+# never put a real name, plate or VIN here.
+driver_id: me
+vehicle_id: car1

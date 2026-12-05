@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# Night and enforcement windows (local time). They RAISE WEIGHT, never confidence.
+# They describe when enforcement is common, nothing about the driver.
+
+timezone: America/Chicago
+
+late_night: {start: "00:00", end: "04:00"}          # every night
+
+weekend_nights:                                      # starts on these evenings, runs past midnight
+  days: [fri, sat]
+  start: "22:00"
+  end: "04:00"
+
+holiday_periods:                                     # PLACEHOLDER dates; edit each year
+  - {name: Thanksgiving weekend, from: 2026-11-25, to: 2026-11-29}
+  - {name: Christmas and New Year, from: 2026-12-19, to: 2027-01-03}
+  - {name: Memorial Day weekend, from: 2027-05-28, to: 2027-05-31}
+  - {name: Independence Day, from: 2027-07-02, to: 2027-07-05}
+  - {name: Labor Day weekend, from: 2027-09-03, to: 2027-09-06}

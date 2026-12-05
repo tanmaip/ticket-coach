@@ -1,0 +1,22 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# Limits and school zones you have CONFIRMED BY HAND from posted signs.
+# These beat everything else: limitSource "user_confirmed", school zone status
+# "confirmed". Never add estimates, guesses or how fast traffic drives.
+# Find OSM way ids in 02_enriched/segments.json.
+
+speed_limits: {}
+#  "111111111":
+#    limit_mph: 45
+#    note: "45 sign eastbound just past Elm Dr"
+#    seen_date: 2026-12-01
+
+school_zones: {}
+#  "way/123456789":                  # school id from context.json → schoolZones
+#    limit_mph: 20
+#    way_ids: [222222222]            # optional: only these road segments are in the zone
+#    note: "flashing 20 mph sign on Birch St"
+#    seen_date: 2026-12-03
+#  "way/987654321":                  # a school whose nearby roads are NOT a school zone
+#    not_a_zone: true                # (optionally with way_ids: only those roads are ruled out)
+#    note: "no school-zone signs on Elm Dr"
