@@ -4,7 +4,7 @@
 
 An open framework for turning everyday driving data into plain-language coaching about traffic violations and good driving habits. It starts with Texas. By Tanmai Potluri.
 
-New here? Read the product case study: the problem, key decisions, and what I learned. **docs/Case-Study.md**
+New here? Read the product case study: the problem, key decisions, and what I learned. [Product Case study](docs/Case-Study.md)
 
 ## The idea
 
