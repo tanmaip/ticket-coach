@@ -3,6 +3,7 @@
 **Possible tickets on this drive, what you did well, and how to avoid the rest next time.**
 
 An open framework for turning everyday driving data into plain-language coaching about traffic violations and good driving habits. It starts with Texas. By Tanmai Potluri.
+New here? Read the product case study: the problem, key decisions, and what I learned. https://github.com/tanmaip/ticket-coach/blob/main/docs/case-study.md
 
 ## The idea
 
