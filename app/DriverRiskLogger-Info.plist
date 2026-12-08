@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Ticket Coach Collector</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Ticket Coach Collector uses the front camera to measure eye openness, head position and hands, and the back camera to watch the road ahead (vehicles, lanes, signs) while you drive. Video is processed on the phone; only the numbers are written to the trip files, except clips you save yourself with Record Now.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Ticket Coach Collector records your GPS position, speed and heading during a trip so it can be lined up with the other sensor data. Location is only logged between Start and Stop.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Ticket Coach Collector keeps recording GPS while the app is in the background during an active trip. Location is only logged between Start and Stop.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Ticket Coach Collector records accelerometer and gyroscope data during a trip.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+</dict>
+</plist>

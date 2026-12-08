@@ -16,7 +16,7 @@ Most driver-scoring tools give you a number from 0 to 100. A number doesn't tell
 
 ## How it works
 
-1. **Collect.** A data collector records GPS, motion, and optionally a driver camera and a road camera. The reference iPhone collector will be released separately. Any source that follows the trip data contract works today.
+1. **Collect.** A data collector records GPS, motion, and optionally a driver camera and a road camera. The reference iPhone collector is in [`app/`](app/README.md). Any source that follows the trip data contract works too.
 2. **Enrich.** Each point and road segment gets facts about the world, never judgments: posted speed limit and its source, road type, stop signs and signals, school and work zones, city and county from US Census boundaries, likely agency and court, hourly weather, sun position and glare. Every value records its source and confidence; missing values stay empty.
 3. **Detect.** Plain, testable Python rules turn the enriched trip into violations, risk factors and good habits, each with metrics, confidence, context and weight. No network or AI calls.
 4. **Review.** The driver confirms or dismisses doubtful events, such as a guessed school zone or an unverified phone detection, before they count.
@@ -58,7 +58,7 @@ Harsh acceleration, braking and cornering are not violations, and on their own t
 
 | Part | State |
 | --- | --- |
-| Phone collector (iOS) | Working prototype; to be released separately |
+| Phone collector (iOS) | Working prototype, in `app/`; driver-camera detectors unverified |
 | Enrichment (maps, jurisdiction, weather, sun) | Built and tested on real trips; v1 fields frozen |
 | Event detection | Built; tuning unverified detectors and school-zone rules |
 | Driver review step | Built (local web page, or `--cli` in the terminal) |
@@ -73,6 +73,7 @@ Trip data stays on your machine. The demo trip planned for `samples/` will start
 
 ## Repo layout
 
+- `app/`: the iPhone collector (Xcode project); see [app/README.md](app/README.md)
 - `docs/`: pipeline, trip data contract, events format, report format and the Texas catalog
 - `config/`: thresholds, school hours, confirmed zones, jurisdiction rules, offenses and report settings
 - `tripcoach/`: the `tripcoach` command and its stages (import, enrich, detect, review, report)
@@ -97,7 +98,6 @@ Other commands: `tripcoach status` shows which stages are done or stale; `tripco
 
 ## Roadmap
 
-- Release the iPhone collector.
 - Day, week and month reports across many trips.
 - Routine-route coaching: recognize repeated drives like a commute, find events that recur at the same spot, and send one reminder before the trip.
 - More states, each as its own rules folder.

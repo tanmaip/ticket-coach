@@ -19,3 +19,8 @@ dist/
 
 # OS
 .DS_Store
+
+# Xcode (app/)
+xcuserdata/
+*.xcuserstate
+DerivedData/
