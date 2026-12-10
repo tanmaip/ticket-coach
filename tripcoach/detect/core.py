@@ -336,15 +336,30 @@ def context_factors(td: TripData, ev: Event) -> List[str]:
     return sorted(tags)
 
 
+def most_common_near_mid(vals: Sequence[Any]) -> Any:
+    """The most common non-None value. On a tie, the tied value seen at the position nearest
+    the middle of ``vals`` (the event's midpoint), earlier first: deterministic, unlike
+    ``max(set(vals), key=vals.count)``, whose tie order depends on set iteration."""
+    seen = [(i, v) for i, v in enumerate(vals) if v is not None]
+    if not seen:
+        return None
+    counts: Dict[Any, int] = {}
+    for _, v in seen:
+        counts[v] = counts.get(v, 0) + 1
+    top = max(counts.values())
+    mid = len(vals) // 2
+    return min(((i, v) for i, v in seen if counts[v] == top), key=lambda iv: (abs(iv[0] - mid), iv[0]))[1]
+
+
 def place(td: TripData, ev: Event) -> Dict[str, Any]:
     """Road, city, county and likely agency / court where the event happened (the
-    most common values over its fixes), plus a map position."""
+    most common values over its fixes; a tie goes to the fix nearest the event's
+    midpoint), plus a map position."""
     pts = ev.points or [p for p in td.fresh if ev.start_ms <= p["t_ms"] <= ev.end_ms]
     if not pts:                                                   # nearest fix
         pts = sorted(td.fresh, key=lambda p: abs(p["t_ms"] - ev.start_ms))[:1]
     def common(key):
-        vals = [p.get(key) for p in pts if p.get(key) is not None]
-        return max(set(vals), key=vals.count) if vals else None
+        return most_common_near_mid([p.get(key) for p in pts])
     seg = None
     wid = common("osmWayId")
     if wid is not None:
