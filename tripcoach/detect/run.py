@@ -207,6 +207,7 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
     if checks.get("speeding", {}).get("status") == "ran":
         good += habits.held_the_limit(td, th, [e for e in events if e.type == "speeding"])
     good += habits.full_stops(td, stop_checks)
+    good += habits.blind_corner_stops(td, stop_checks, th)
 
     if defs is not None:
         good = [e for e in good if defs.supports(e.type, source)]

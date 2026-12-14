@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# How a place where something kept happening is judged by the passes since: every pass through it is logged, clean ones too.
+#   a recent slip           -> Needs work
+#   the last good_after_clean passes clean -> the good list ("clean your last 3 times")
+#   quiet_after_clean or more clean passes -> off both lists, tracked quietly
+#   any new slip            -> back to Needs work
+good_after_clean: 3
+quiet_after_clean: 5

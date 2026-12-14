@@ -854,3 +854,42 @@ def test_zones_passed_in_likely_hours_are_listed_once_for_the_app_to_ask_about()
     assert school_zones_passed(trip(pts, schoolZones=zone_ctx("confirmed"))) == []          # already answered
     off = drive(8, 15, schoolZone="way/9", schoolZoneLimitMph=20.0, schoolZoneActive=False)
     assert school_zones_passed(trip(off, schoolZones=zone_ctx("mapped"))) == []              # not in school hours
+
+
+# --- Blind corners: stop, creep forward, stop again, then go --------------------------
+
+def blind_trip(speeds, corners=()):
+    td = stop_trip(speeds)
+    td.context["blindCorners"] = list(corners)
+    return td
+
+
+CAREFUL = [20, 15, 8, 0.5, 3, 0.5, 8, 15, 20, 20, 20, 20]
+AT_THE_LINE = [20, 20, 20, 20, 15, 10, 8, 0.5, 3, 0.5, 12, 20]            # the first stop 7.5 m from the stop sign
+
+
+def test_stop_creep_stop_is_a_careful_approach_not_a_rolling_stop():
+    # The same speeds with no second stop (a creep of 3 mph at best) are a rolling stop.
+    rolled = [20, 15, 8, 4, 3, 4, 8, 15, 20, 20, 20, 20]
+    evs, checks = rules.stop_signs(blind_trip(rolled), TH, OFF, [])
+    assert checks[0]["outcome"] == "rolling_stop" and evs[0].type == "rolling_stop"
+    evs, checks = rules.stop_signs(blind_trip(CAREFUL), TH, OFF, [])
+    assert checks[0]["outcome"] == "careful_approach" and evs == []
+    assert habits.full_stops(blind_trip(CAREFUL), checks)[0].type == "full_stops"          # it still counts as stopping at the sign
+    # A long or fast creep between the stops is not careful: the second "stop" is a separate rolling event.
+    fast = [20, 15, 8, 0.5, 12, 0.5, 8, 15, 20, 20, 20, 20]
+    assert rules.stop_signs(blind_trip(fast), TH, OFF, [])[1][0]["outcome"] == "full_stop"
+
+
+def test_at_a_confirmed_blind_corner_the_double_stop_is_a_good_habit_and_only_the_first_stop_is_coached():
+    td = blind_trip(AT_THE_LINE, corners=[77])
+    evs, checks = rules.stop_signs(td, TH, OFF, [])
+    good = habits.blind_corner_stops(td, checks, TH)
+    assert evs == [] and len(good) == 1 and good[0].type == "blind_corner_stops" and good[0].kind == "good_habit"
+    # Not confirmed: no habit. First stop far from the line (the stop signs's distance is 25 m minus 2.5 m a second): coached, no habit.
+    assert habits.blind_corner_stops(blind_trip(AT_THE_LINE), rules.stop_signs(blind_trip(AT_THE_LINE), TH, OFF, [])[1], TH) == []
+    early = [20, 0.5, 3, 0.5, 8, 15, 20, 20, 20, 20, 20, 20]
+    td2 = blind_trip(early, corners=[77])
+    evs2, checks2 = rules.stop_signs(td2, TH, OFF, [])
+    assert checks2[0]["outcome"] == "careful_approach" and [e.type for e in evs2] == ["rolling_stop"] and evs2[0].weight == "low"
+    assert "First stop" in evs2[0].title and habits.blind_corner_stops(td2, checks2, TH) == []

@@ -77,3 +77,6 @@ events:
   full_stops:
     phone:        {max_confidence: high}
     dashcam-file: {max_confidence: high}
+  blind_corner_stops:
+    phone:        {max_confidence: high}
+    dashcam-file: {max_confidence: high}
