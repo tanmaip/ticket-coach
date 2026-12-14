@@ -221,18 +221,22 @@ def school_zone_speeding(td: TripData, th, offenses, log) -> List[Event]:
                                f"{lim:.0f} mph limit not confirmed): possible only"}[status]
         weight = "medium"
         cite = _cite(offenses, "school_zone_speeding", band=_band(v - lim, th["speeding"]["mph_over_bands"]))
-        if status == "candidate":
+        needs_you = bool(st.get("require_driver_confirmation"))
+        if status == "mapped" and needs_you:
+            reason = "school-zone rule mapped in OpenStreetMap, but not confirmed by you: possible only"
+        if status == "candidate" or (needs_you and status != "confirmed"):
             ways = sorted({p["osmWayId"] for p in r.items if p.get("osmWayId") in set(z.get("wayIds") or [])})
             ob = Event("school_zone_speeding", "violation", r.start_ms, r.end_ms,
                        f"Possible school zone near {z.get('schoolName') or 'a school'}, limit not confirmed",
                        f"{v:.1f} mph during bell hours where a {lim:.0f} mph school zone may apply "
-                       f"(a school within {z.get('radiusM', 300):.0f} m; no mapped or confirmed zone).",
+                       f"(a school within {z.get('radiusM', 300):.0f} m; "
+                       f"{'not confirmed by you' if needs_you and status == 'mapped' else 'no mapped or confirmed zone'}).",
                        {"peakMph": round(v, 1), "zoneLimitMph": lim, "peakMphOver": round(v - lim, 1),
                         "durationS": round(dur, 1), "zoneStatus": status, "school": z.get("schoolName"),
                         "zoneId": peak.get("schoolZone"), "wayIds": ways},
                        {"overMph": st["over_mph"], "minDurationS": st["min_duration_s"]},
                        "low", reason, "low", ["base low: zone not confirmed"], None, points=r.items,
-                       review_reasons=["candidate school zone"], review_key=f"school_zone|{peak.get('schoolZone')}",
+                       review_reasons=["candidate school zone" if status == "candidate" else "school zone not confirmed by you"], review_key=f"school_zone|{peak.get('schoolZone')}",
                        review_only=True,
                        if_confirmed={"kind": "violation", "weight": "high" if v - lim >= 10 else "medium",
                                      "couldBeCited": cite})
@@ -240,9 +244,12 @@ def school_zone_speeding(td: TripData, th, offenses, log) -> List[Event]:
             _log(log, "school_zone_speeding", "school_zone_speeding", r.start_ms, r.end_ms, "peak_mph_over",
                  round(v - lim, 1), f"> {st['over_mph']} mph", "review only: candidate zone")
             continue
+        soft = needs_you and (z.get("limitSource") == "driver")        # a zone you confirmed, on phone data and likely-active hours: soft wording
         ev = Event("school_zone_speeding", "violation", r.start_ms, r.end_ms,
-                   f"Speeding in a school zone near {z.get('schoolName') or 'a school'}",
-                   f"{v:.1f} mph in a {lim:.0f} mph school zone during bell hours ({v - lim:.1f} over) for {dur:.0f} s.",
+                   (f"Possible speeding in a school zone near {z.get('schoolName') or 'a school'}" if soft
+                    else f"Speeding in a school zone near {z.get('schoolName') or 'a school'}"),
+                   (f"{v:.1f} mph in a {lim:.0f} mph school zone you confirmed, in hours it is likely active ({v - lim:.1f} over) for {dur:.0f} s."
+                    if soft else f"{v:.1f} mph in a {lim:.0f} mph school zone during bell hours ({v - lim:.1f} over) for {dur:.0f} s."),
                    {"peakMph": round(v, 1), "zoneLimitMph": lim, "peakMphOver": round(v - lim, 1),
                     "durationS": round(dur, 1), "zoneStatus": status, "school": z.get("schoolName")},
                    {"overMph": st["over_mph"], "minDurationS": st["min_duration_s"]},

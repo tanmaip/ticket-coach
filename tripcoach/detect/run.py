@@ -354,6 +354,14 @@ def event_dict(td: TripData, ev: Event) -> Dict[str, Any]:
     }
 
 
+def school_zones_passed(td: TripData) -> list:
+    """Zones the car was in while their hours were likely active and that the driver has not confirmed: what the app asks about, once."""
+    zones = td.context.get("schoolZones") or {}
+    ids = sorted({p.get("schoolZone") for p in td.fresh if p.get("schoolZone") and p.get("schoolZoneActive") is True})
+    return [{"zoneId": i, "school": (zones.get(i) or {}).get("schoolName"), "status": (zones.get(i) or {}).get("status"), "likelyActive": True}
+            for i in ids if i in zones and zones[i].get("status") != "confirmed"]
+
+
 def events_document(td: TripData, result: Dict[str, Any], trip_id: str) -> Dict[str, Any]:
     evs = [event_dict(td, e) for e in result["events"]]
     counts = {"possible_ticket": 0, "worth_a_look": 0, "good_habit": 0}
@@ -364,7 +372,9 @@ def events_document(td: TripData, result: Dict[str, Any], trip_id: str) -> Dict[
                    "risk_factor": sum(e["kind"] == "risk_factor" for e in evs),
                    "good_habit_events": sum(e["kind"] == "good_habit" for e in evs),
                    "needs_review": sum(e["needsReview"] for e in evs) + len(obs), "observations": len(obs)})
-    return {"eventsVersion": EVENTS_VERSION, "source": td.source, **({"vehicle": td.vehicle} if td.vehicle else {}), "enrichmentVersion": td.context.get("enrichmentVersion"),
+    passed = school_zones_passed(td)
+    return {"eventsVersion": EVENTS_VERSION, "source": td.source, **({"vehicle": td.vehicle} if td.vehicle else {}),
+            **({"schoolZonesPassed": passed} if passed else {}), "enrichmentVersion": td.context.get("enrichmentVersion"),
             "tripId": td.context.get("tripId") or trip_id, "localTimeZone": str(td.tz),
             "events": evs, "observations": obs,
             "notChecked": result["notChecked"], "checks": result["checks"], "counts": counts,

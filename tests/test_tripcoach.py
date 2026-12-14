@@ -821,3 +821,36 @@ def test_the_events_document_records_the_car():
     td = trip(drive(20, 38)); td.context["vehicle"] = {"bodyType": "suv", "powertrain": "gas", "hp": 250}
     assert events_document(td, detect(td, TH, CAL, OFF, DEFS, VT), "T")["vehicle"]["bodyType"] == "suv"
     assert "vehicle" not in events_document(trip(drive(20, 38)), detect(trip(drive(20, 38)), TH, CAL, OFF, DEFS, VT), "T")
+
+
+def phone_th():
+    import copy
+    t = copy.deepcopy(TH)
+    t["school_zone_speeding"]["require_driver_confirmation"] = True
+    return t
+
+
+def test_phone_school_zone_is_only_a_question_until_the_driver_confirms_it():
+    pts = drive(8, 30, schoolZone="way/9", schoolZoneLimitMph=20.0, schoolZoneActive=True)
+    for status in ("mapped", "candidate"):                         # even a mapped rule is not enough on phone data
+        ob = rules.school_zone_speeding(trip(pts, schoolZones=zone_ctx(status)), phone_th(), OFF, [])[0]
+        assert ob.review_only and ob.could_be_cited is None
+    mapped = rules.school_zone_speeding(trip(pts, schoolZones=zone_ctx("mapped")), phone_th(), OFF, [])[0]
+    assert "not confirmed by you" in mapped.confidence_reason and mapped.review_reasons == ["school zone not confirmed by you"]
+    # The driver said yes: a possible violation, in soft words, on hours that are only likely active.
+    zones = zone_ctx("confirmed"); zones["way/9"]["limitSource"] = "driver"
+    e = rules.school_zone_speeding(trip(pts, schoolZones=zones), phone_th(), OFF, [])[0]
+    assert not e.review_only and e.title.startswith("Possible speeding in a school zone") and "likely active" in e.description
+    # A zone confirmed from a posted sign (config) keeps the plain wording; and without the policy nothing changes.
+    plain = rules.school_zone_speeding(trip(pts, schoolZones=zone_ctx("confirmed")), phone_th(), OFF, [])[0]
+    assert plain.title.startswith("Speeding in a school zone")
+    assert not rules.school_zone_speeding(trip(pts, schoolZones=zone_ctx("mapped")), TH, OFF, [])[0].review_only
+
+
+def test_zones_passed_in_likely_hours_are_listed_once_for_the_app_to_ask_about():
+    from tripcoach.detect.run import school_zones_passed
+    pts = drive(8, 15, schoolZone="way/9", schoolZoneLimitMph=20.0, schoolZoneActive=True)
+    assert school_zones_passed(trip(pts, schoolZones=zone_ctx("mapped"))) == [{"zoneId": "way/9", "school": "Oak School", "status": "mapped", "likelyActive": True}]
+    assert school_zones_passed(trip(pts, schoolZones=zone_ctx("confirmed"))) == []          # already answered
+    off = drive(8, 15, schoolZone="way/9", schoolZoneLimitMph=20.0, schoolZoneActive=False)
+    assert school_zones_passed(trip(off, schoolZones=zone_ctx("mapped"))) == []              # not in school hours

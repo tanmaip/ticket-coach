@@ -22,7 +22,9 @@ events:
     phone:        {thresholds: {speeding: {over_mph: 10, grace_s: 4}}, max_confidence: high, note: "From the phone's GPS speed and the map's speed limit."}
     dashcam-file: {thresholds: {speeding: {over_mph: 10, grace_s: 4}}, max_confidence: high}
   school_zone_speeding:
-    phone:        {max_confidence: high, note: "From the phone's GPS speed inside a school zone."}
+    # Phone data alone cannot say a school zone is real or in force: a zone is only a possible violation once the driver has confirmed it.
+    # Hours come from bell times or a default morning/afternoon window, so they are only ever "likely active".
+    phone:        {thresholds: {school_zone_speeding: {require_driver_confirmation: true}}, max_confidence: high, note: "From the phone's GPS speed in a school zone you confirmed; the hours are only likely active."}
     dashcam-file: {max_confidence: high}
   rolling_stop:
     # Phone GPS alone cannot say how slow a car really was at a stop line: a rolling stop from it is low weight and never a headline.

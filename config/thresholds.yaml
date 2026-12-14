@@ -42,6 +42,7 @@ speed_view:
 school_zone_speeding:
   over_mph: 1                   # over the zone limit by more than this ...
   min_duration_s: 3             # ... for at least this long, while schoolZoneActive is true
+  require_driver_confirmation: false   # true (phone-only data): a zone the driver has not confirmed is only ever a question, never a possible violation
   # Only mapped (medium) or confirmed (high) zones produce violations. A candidate zone
   # (a school within 300 m, no mapped or confirmed rule) becomes a review question instead.
 
