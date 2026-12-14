@@ -7,6 +7,8 @@
 # the source is never produced from it. An entry may carry
 #   thresholds:      sections of thresholds.yaml to override for this source (same names, merged over the base values)
 #   max_confidence:  the highest confidence an event from this source may have (low < medium < high)
+#   max_weight:      the heaviest weight an event from this source may have (none < low < medium < high)
+#   headline:        false = never a headline: not a hotspot, not the focus of a week or month (default true)
 #   note:            one plain sentence for the driver where the source matters ("From the phone's GPS speed ...")
 
 sources:
@@ -23,7 +25,9 @@ events:
     phone:        {max_confidence: high, note: "From the phone's GPS speed inside a school zone."}
     dashcam-file: {max_confidence: high}
   rolling_stop:
-    phone:        {max_confidence: high, note: "From the phone's GPS speed at a mapped stop sign."}
+    # Phone GPS alone cannot say how slow a car really was at a stop line: a rolling stop from it is low weight and never a headline.
+    # Only a better source (the dashcam sees the line and the car) may weigh it more.
+    phone:        {max_confidence: high, max_weight: low, headline: false, note: "From the phone's GPS speed at a mapped stop sign: it may have been a full stop."}
     dashcam-file: {max_confidence: high}
   ran_stop_sign:
     phone:        {max_confidence: high, note: "From the phone's GPS speed at a mapped stop sign."}

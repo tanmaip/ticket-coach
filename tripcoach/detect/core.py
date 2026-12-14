@@ -443,6 +443,13 @@ class EventSources:
     def max_confidence(self, event_type: str, source: str) -> Optional[str]:
         return ((self.events.get(event_type) or {}).get(source) or {}).get("max_confidence")
 
+    def max_weight(self, event_type: str, source: str) -> Optional[str]:
+        return ((self.events.get(event_type) or {}).get(source) or {}).get("max_weight")
+
+    def headline(self, event_type: str, source: str) -> bool:
+        """False when events of this type from this source are never a headline (a hotspot, a week's or month's focus)."""
+        return ((self.events.get(event_type) or {}).get(source) or {}).get("headline", True) is not False
+
     def note(self, event_type: str, source: str) -> Optional[str]:
         return ((self.events.get(event_type) or {}).get(source) or {}).get("note")
 

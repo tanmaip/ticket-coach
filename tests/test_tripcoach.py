@@ -761,3 +761,15 @@ def test_every_event_type_in_the_pack_is_listed_with_at_least_one_source():
     # Rolling stops stay a possible violation on the phone: it has an entry, with no cap below "high".
     assert DEFS.supports("rolling_stop", "phone") and DEFS.max_confidence("rolling_stop", "phone") == "high"
     assert not DEFS.supports("following_too_closely", "phone") and DEFS.supports("following_too_closely", "dashcam-file")
+
+
+# --- Weight caps and headlines by source ----------------------------------------------------
+
+def test_a_rolling_stop_from_the_phone_is_low_weight_and_never_a_headline_but_a_dashcam_keeps_its_weight():
+    assert DEFS.max_weight("rolling_stop", "phone") == "low" and DEFS.max_weight("rolling_stop", "dashcam-file") is None
+    assert not DEFS.headline("rolling_stop", "phone") and DEFS.headline("rolling_stop", "dashcam-file") and DEFS.headline("speeding", "phone")
+    heavy = EventSources({"events": {"speeding": {"phone": {"max_weight": "low"}, "dashcam-file": {}}}})
+    assert [e.weight for e in run_source("phone", heavy)["events"] if e.type == "speeding"] == ["low"]
+    capped = next(e for e in run_source("phone", heavy)["events"] if e.type == "speeding")
+    assert any("at most low from a phone source" in r for r in capped.weight_reasons)
+    assert [e.weight for e in run_source("dashcam-file", heavy)["events"] if e.type == "speeding"] != ["low"]

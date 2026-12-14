@@ -221,6 +221,11 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
             ev.context += windows
             if windows:
                 ev.raise_weight("enforcement window: " + ", ".join(w.split(":", 1)[-1].replace("_", " ") for w in windows))
+    if defs is not None:
+        for ev in events:
+            cap = defs.max_weight(ev.type, source)
+            if cap and WEIGHTS.index(ev.weight) > WEIGHTS.index(cap):
+                ev.set_weight(cap, f"at most {cap} from a {source} source")
     review_marks(td, events, th)
     observations = sorted((e for e in events if e.review_only), key=lambda e: e.start_ms)
     events = [e for e in events if not e.review_only]
