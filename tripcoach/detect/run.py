@@ -7,12 +7,12 @@ import csv
 import json
 import shutil
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from .. import EVENTS_VERSION
 from ..home import Home
 from . import habits, rules
-from .core import (CONFIDENCES, WEIGHTS, Event, TripData, context_factors, enforcement_windows, haversine_m,
+from .core import (CONFIDENCES, WEIGHTS, Event, EventSources, TripData, context_factors, enforcement_windows, haversine_m,
                    load_yaml, local_iso, location_key, merge_events, place)
 
 CATEGORY_LABEL = {"possible_ticket": "possible ticket", "worth_a_look": "worth a look", "good_habit": "good habit"}
@@ -25,7 +25,7 @@ def run(home: Home, trip_id: str) -> Dict[str, Any]:
     cal = load_yaml(home.config / "enforcement_calendar.yaml")
     offenses = load_yaml(home.config / "offenses.yaml")
     td = TripData.load(src)
-    result = detect(td, th, cal, offenses)
+    result = detect(td, th, cal, offenses, EventSources(load_yaml(home.config / "event_sources.yaml")))
 
     tmp = out.with_name(out.name + ".tmp")
     if tmp.exists():
@@ -48,8 +48,27 @@ def run(home: Home, trip_id: str) -> Dict[str, Any]:
     return {"summary": summary_line(doc), "stats": doc["counts"]}
 
 
-def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict[str, Any]) -> Dict[str, Any]:
-    """All rules, links, windows and the not-checked list (in memory)."""
+# The event types each check can produce: a check runs only when the trip's source can detect at least one of them.
+CHECK_EVENTS = {
+    "speeding": ["speeding"], "school_zones": ["school_zone_speeding"], "stop_signs": ["rolling_stop", "ran_stop_sign"],
+    "red_lights": ["red_light", "right_on_red_without_stop"], "following_distance": ["following_too_closely"], "phone_use": ["phone_use"],
+    "seat_belt": ["no_seat_belt"], "wrong_way": ["wrong_way"], "prohibited_turns": ["prohibited_turn"],
+    "harsh_events": ["harsh_acceleration", "harsh_braking", "harsh_cornering"], "drowsiness": ["eyes_closed", "frequent_yawning"],
+}
+
+
+def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict[str, Any],
+           defs: Optional[EventSources] = None) -> Dict[str, Any]:
+    """All rules, links, windows and the not-checked list (in memory). With ``defs`` (config/event_sources.yaml) detection reads only the
+    definitions for the trip's source: thresholds are that source's, a check whose events the source cannot detect does not run, and an
+    event type the source has no entry for is never produced. Without ``defs`` nothing is restricted (as before sources existed)."""
+    source = td.source
+    if defs is not None:
+        th = defs.thresholds_for(th, source)
+
+    def can(check: str) -> bool:
+        return defs is None or defs.supports_any(CHECK_EVENTS[check], source)
+
     log: List[Dict[str, Any]] = []
     not_checked: List[Dict[str, str]] = []
     checks: Dict[str, Dict[str, str]] = {}
@@ -63,7 +82,9 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
             not_checked.append({"check": check, "reason": detail})
 
     # Speeding
-    if not gps_ok:
+    if not can("speeding"):
+        note("speeding", "not_applicable", f"not detected from a {source} source")
+    elif not gps_ok:
         note("speeding", "not_checked", "GPS not usable")
     elif not has_limits:
         note("speeding", "not_checked", "no speed limits matched on this route")
@@ -72,7 +93,9 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
         note("speeding", "ran")
     # School zones
     zones = td.context.get("schoolZones") or {}
-    if not zones:
+    if not can("school_zones"):
+        note("school_zones", "not_applicable", f"not detected from a {source} source")
+    elif not zones:
         note("school_zones", "not_applicable", "no school zones on the route")
     elif all(p.get("schoolZoneActive") == "unknown" for p in td.fresh if p.get("schoolZone")):
         note("school_zones", "not_checked", "school hours unknown (no schedule in config/school_hours.yaml)")
@@ -80,13 +103,19 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
         events += rules.school_zone_speeding(td, th, offenses, log)
         note("school_zones", "ran")
     # Stop signs
-    stop_events, stop_checks = rules.stop_signs(td, th, offenses, log)
-    events += stop_events
-    note("stop_signs", "ran" if stop_checks else "not_applicable",
-         "" if stop_checks else "no mapped stop sign was approached with a confident road match")
+    if can("stop_signs"):
+        stop_events, stop_checks = rules.stop_signs(td, th, offenses, log)
+        events += stop_events
+        note("stop_signs", "ran" if stop_checks else "not_applicable",
+             "" if stop_checks else "no mapped stop sign was approached with a confident road match")
+    else:
+        stop_events, stop_checks = [], []
+        note("stop_signs", "not_applicable", f"not detected from a {source} source")
     # Red lights
     cam = td.channel("road_camera") or {}
-    if not cam.get("usable"):
+    if not can("red_lights"):
+        note("red_lights", "not_applicable", f"not detected from a {source} source")
+    elif not cam.get("usable"):
         note("red_lights", "not_checked", "no light state: road camera not active" +
              (f" ({cam.get('reason')})" if cam.get("reason") else ""))
     else:
@@ -94,14 +123,18 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
         events += red
         note("red_lights", "ran" if seen else "not_checked", "" if seen else "no light state: road camera saw no traffic lights")
     # Following distance
-    if not cam.get("usable"):
+    if not can("following_distance"):
+        note("following_distance", "not_applicable", f"not detected from a {source} source")
+    elif not cam.get("usable"):
         note("following_distance", "not_checked", "road camera not active")
     else:
         events += rules.following(td, th, offenses, log)
         note("following_distance", "ran")
     # Phone
     ph_status, ph_detail = td.calibration("phone_in_hand")
-    if ph_status != "calibrated":
+    if not can("phone_use"):
+        note("phone_use", "not_applicable", f"not detected from a {source} source")
+    elif ph_status != "calibrated":
         note("phone_use", "not_checked", f"phone detector: calibration {ph_status.replace('_', ' ')}"
              + (f" ({ph_detail})" if ph_detail and ph_status != "not_run" else ""))
     else:
@@ -109,7 +142,9 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
         note("phone_use", "ran", "low confidence: detector not verified")
     # Seat belt
     sb_status, sb_detail = td.calibration("seat_belt")
-    if sb_status != "calibrated":
+    if not can("seat_belt"):
+        note("seat_belt", "not_applicable", f"not detected from a {source} source")
+    elif sb_status != "calibrated":
         why = {"low_light": "calibration failed, low light", "not_run": "calibration not run"}.get(
             sb_status, f"calibration failed ({sb_detail})" if sb_detail else "calibration failed")
         note("seat_belt", "not_checked", why)
@@ -118,18 +153,26 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
         note("seat_belt", "ran")
     # Wrong way / turns (map)
     if td.segments:
-        events += rules.wrong_way(td, th, offenses, log)
-        events += rules.prohibited_turns(td, th, offenses, log)
-        note("wrong_way", "ran")
-        note("prohibited_turns", "ran" if any(s.get("turnRestrictions") for s in td.segments.values())
-             else "not_applicable", "" if any(s.get("turnRestrictions") for s in td.segments.values())
-             else "no turn restrictions on the roads driven")
+        if can("wrong_way"):
+            events += rules.wrong_way(td, th, offenses, log)
+            note("wrong_way", "ran")
+        else:
+            note("wrong_way", "not_applicable", f"not detected from a {source} source")
+        if can("prohibited_turns"):
+            events += rules.prohibited_turns(td, th, offenses, log)
+            note("prohibited_turns", "ran" if any(s.get("turnRestrictions") for s in td.segments.values())
+                 else "not_applicable", "" if any(s.get("turnRestrictions") for s in td.segments.values())
+                 else "no turn restrictions on the roads driven")
+        else:
+            note("prohibited_turns", "not_applicable", f"not detected from a {source} source")
     else:
         note("wrong_way", "not_checked", "no map data")
         note("prohibited_turns", "not_checked", "no map data")
     # Harsh events
     harsh_events: List[Event] = []
-    if not td.motion:
+    if not can("harsh_events"):
+        note("harsh_events", "not_applicable", f"not detected from a {source} source")
+    elif not td.motion:
         note("harsh_events", "not_checked", "no motion data")
     else:
         harsh_events = rules.harsh(td, th, log)
@@ -137,12 +180,17 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
         note("harsh_events", "ran")
     # Drowsiness
     f_status, f_detail = td.calibration("face")
-    if f_status != "calibrated":
+    if not can("drowsiness"):
+        note("drowsiness", "not_applicable", f"not detected from a {source} source")
+    elif f_status != "calibrated":
         note("drowsiness", "not_checked", f"face tracking: calibration {f_status.replace('_', ' ')}")
     else:
         events += rules.drowsiness(td, th, log)
         note("drowsiness", "ran", "yawns: low confidence, detector not verified")
 
+    if defs is not None:
+        # A check can produce several types, of which the source may support only some: the rest are never produced.
+        events = [e for e in events if defs.supports(e.type, source)]
     events = merge_events(events, int(th.get("event_merge_gap_s", 60)) * 1000)
     harsh_events = [e for e in events if e.type.startswith("harsh_")]
     link(td, events, th)
@@ -156,6 +204,14 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
     if checks.get("speeding", {}).get("status") == "ran":
         good += habits.held_the_limit(td, th, [e for e in events if e.type == "speeding"])
     good += habits.full_stops(td, stop_checks)
+
+    if defs is not None:
+        good = [e for e in good if defs.supports(e.type, source)]
+        for ev in events + good:
+            cap = defs.max_confidence(ev.type, source)
+            if cap and CONFIDENCES.index(ev.confidence) > CONFIDENCES.index(cap):
+                ev.confidence_reason += f"; at most {cap} from a {source} source"
+                ev.confidence = cap
 
     # Context, enforcement windows, place
     for ev in events + good:
@@ -296,7 +352,7 @@ def events_document(td: TripData, result: Dict[str, Any], trip_id: str) -> Dict[
                    "risk_factor": sum(e["kind"] == "risk_factor" for e in evs),
                    "good_habit_events": sum(e["kind"] == "good_habit" for e in evs),
                    "needs_review": sum(e["needsReview"] for e in evs) + len(obs), "observations": len(obs)})
-    return {"eventsVersion": EVENTS_VERSION, "enrichmentVersion": td.context.get("enrichmentVersion"),
+    return {"eventsVersion": EVENTS_VERSION, "source": td.source, "enrichmentVersion": td.context.get("enrichmentVersion"),
             "tripId": td.context.get("tripId") or trip_id, "localTimeZone": str(td.tz),
             "events": evs, "observations": obs,
             "notChecked": result["notChecked"], "checks": result["checks"], "counts": counts,

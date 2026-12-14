@@ -1,0 +1,73 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# Which data sources can detect which events, and how. See docs/event-sources.md in the app repo for the schema.
+#
+# A trip records its source (context.json "source"; a trip with none is a dashcam-file trip, which is what this pipeline
+# processed before sources existed). Detection reads only the entries for that source: an event type with no entry for
+# the source is never produced from it. An entry may carry
+#   thresholds:      sections of thresholds.yaml to override for this source (same names, merged over the base values)
+#   max_confidence:  the highest confidence an event from this source may have (low < medium < high)
+#   note:            one plain sentence for the driver where the source matters ("From the phone's GPS speed ...")
+
+sources:
+  phone:          {label: "This phone's own sensors (GPS and motion)"}
+  dashcam-file:   {label: "A dashcam recording, analysed after the trip"}
+  vehicle:        {label: "The car's own data (not used yet)"}
+  dashcam-camera: {label: "A camera analysed live, as the trip happens (not used yet)"}
+
+events:
+  speeding:
+    phone:        {thresholds: {speeding: {over_mph: 10, grace_s: 4}}, max_confidence: high, note: "From the phone's GPS speed and the map's speed limit."}
+    dashcam-file: {thresholds: {speeding: {over_mph: 10, grace_s: 4}}, max_confidence: high}
+  school_zone_speeding:
+    phone:        {max_confidence: high, note: "From the phone's GPS speed inside a school zone."}
+    dashcam-file: {max_confidence: high}
+  rolling_stop:
+    phone:        {max_confidence: high, note: "From the phone's GPS speed at a mapped stop sign."}
+    dashcam-file: {max_confidence: high}
+  ran_stop_sign:
+    phone:        {max_confidence: high, note: "From the phone's GPS speed at a mapped stop sign."}
+    dashcam-file: {max_confidence: high}
+  wrong_way:
+    phone:        {max_confidence: high}
+    dashcam-file: {max_confidence: high}
+  prohibited_turn:
+    phone:        {max_confidence: high}
+    dashcam-file: {max_confidence: high}
+  harsh_acceleration:
+    phone:        {max_confidence: high, note: "From the phone's motion sensor."}
+    dashcam-file: {max_confidence: high}
+  harsh_braking:
+    phone:        {max_confidence: high, note: "From the phone's motion sensor."}
+    dashcam-file: {max_confidence: high}
+  harsh_cornering:
+    phone:        {max_confidence: high, note: "From the phone's motion sensor."}
+    dashcam-file: {max_confidence: high}
+  # Needs a camera: no phone entry, so the phone never produces these.
+  red_light:
+    dashcam-file: {max_confidence: high}
+  right_on_red_without_stop:
+    dashcam-file: {max_confidence: high}
+  following_too_closely:
+    dashcam-file: {max_confidence: high}
+  phone_use:
+    dashcam-file: {max_confidence: high}
+  no_seat_belt:
+    dashcam-file: {max_confidence: high}
+  eyes_closed:
+    dashcam-file: {max_confidence: high}
+  frequent_yawning:
+    dashcam-file: {max_confidence: high}
+  # Good habits follow the checks they come from.
+  slowed_for_school_zone:
+    phone:        {max_confidence: high}
+    dashcam-file: {max_confidence: high}
+  smooth_acceleration:
+    phone:        {max_confidence: high}
+    dashcam-file: {max_confidence: high}
+  held_the_limit:
+    phone:        {max_confidence: high}
+    dashcam-file: {max_confidence: high}
+  full_stops:
+    phone:        {max_confidence: high}
+    dashcam-file: {max_confidence: high}

@@ -691,3 +691,73 @@ def test_speed_stretches_split_at_ten_over_and_mark_guessed_limits():
     assert rules.speed_stretches(trip(drive(30, 38)), TH) == []
     # only the over-10 stretch is a violation; the other is in the view only
     assert len(rules.speeding(trip(pts), TH, OFF, [])) == 1
+
+
+# --- Event sources: what each source can detect, and how ---------------------------------------
+
+from tripcoach.detect.core import EventSources  # noqa: E402
+
+DEFS = EventSources(load_yaml(ROOT / "config" / "event_sources.yaml"))
+
+
+def run_source(source, defs=DEFS, pts=None, **ckw):
+    pts = pts if pts is not None else drive(10, 38) + drive(30, 55, start=10) + drive(5, 38, start=40)
+    return detect(trip(pts, source=source, **ckw), TH, CAL, OFF, defs)
+
+
+def kinds(result):
+    return sorted({e.type for e in result["events"]})
+
+
+def test_a_trip_with_no_source_is_a_dashcam_file_trip():
+    assert trip(drive(5, 38)).source == "dashcam-file"
+    assert trip(drive(5, 38), source="phone").source == "phone"
+
+
+def test_the_phone_never_produces_what_needs_a_camera_even_when_the_data_is_there():
+    res = run_source("phone")
+    assert "speeding" in kinds(res)
+    for check in ("red_lights", "following_distance", "phone_use", "seat_belt", "drowsiness"):
+        assert res["checks"][check]["status"] == "not_applicable", check
+        assert "phone source" in res["checks"][check]["detail"]
+    assert not {"red_light", "following_too_closely", "phone_use", "no_seat_belt", "eyes_closed", "frequent_yawning"} & set(kinds(res))
+    # The same trip as a dashcam recording still runs the camera checks (they find nothing here, but they run).
+    assert run_source("dashcam-file")["checks"]["following_distance"]["status"] == "ran"
+
+
+def test_the_definitions_for_the_source_set_the_thresholds():
+    # 12 over is a violation at 10, and not at 15: only for the source whose definition says 15.
+    defs = EventSources({"events": {"speeding": {"phone": {"thresholds": {"speeding": {"over_mph": 15}}},
+                                                 "dashcam-file": {"thresholds": {"speeding": {"over_mph": 10}}}}}})
+    pts = drive(10, 38) + drive(30, 52, start=10) + drive(5, 38, start=40)
+    assert kinds(run_source("phone", defs, pts)) == []
+    assert kinds(run_source("dashcam-file", defs, pts)) == ["speeding"]
+    # The base thresholds are not changed by the merge.
+    assert TH["speeding"]["over_mph"] == 10 and defs.thresholds_for(TH, "phone")["speeding"]["over_mph"] == 15
+    assert defs.thresholds_for(TH, "phone")["speeding"]["min_duration_s"] == TH["speeding"]["min_duration_s"]
+
+
+def test_a_source_caps_confidence_and_a_type_it_has_no_entry_for_is_never_produced():
+    capped = EventSources({"events": {"speeding": {"phone": {"max_confidence": "low"}}}})
+    assert [e.confidence for e in run_source("phone", capped)["events"] if e.type == "speeding"] == ["low"]
+    assert "at most low from a phone source" in next(e for e in run_source("phone", capped)["events"] if e.type == "speeding").confidence_reason
+    none = EventSources({"events": {"speeding": {"dashcam-file": {}}}})
+    assert "speeding" not in kinds(run_source("phone", none))
+    assert "speeding" in kinds(run_source("dashcam-file", none))
+
+
+def test_the_events_document_says_which_source_made_it():
+    from tripcoach.detect.run import events_document
+    td = trip(drive(20, 38), source="phone")
+    assert events_document(td, detect(td, TH, CAL, OFF, DEFS), "T")["source"] == "phone"
+    assert events_document(trip(drive(20, 38)), detect(trip(drive(20, 38)), TH, CAL, OFF, DEFS), "T")["source"] == "dashcam-file"
+
+
+def test_every_event_type_in_the_pack_is_listed_with_at_least_one_source():
+    from tripcoach.report import build
+    for t in build.TYPE_LABEL:
+        assert t in DEFS.events and DEFS.events[t], t
+    assert all(set(by) <= set(DEFS.sources) for by in DEFS.events.values())
+    # Rolling stops stay a possible violation on the phone: it has an entry, with no cap below "high".
+    assert DEFS.supports("rolling_stop", "phone") and DEFS.max_confidence("rolling_stop", "phone") == "high"
+    assert not DEFS.supports("following_too_closely", "phone") and DEFS.supports("following_too_closely", "dashcam-file")
