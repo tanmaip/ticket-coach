@@ -90,7 +90,7 @@ def held_the_limit(td: TripData, th, speeding_events: List[Event]) -> List[Event
 
 
 def full_stops(td: TripData, checks: List[Dict[str, Any]]) -> List[Event]:
-    if not checks or any(c["outcome"] != "full_stop" for c in checks):
+    if not checks or any(c["outcome"] not in ("full_stop", "careful_approach") for c in checks):
         return []
     roads = sorted({c["road"] for c in checks if c.get("road")})
     return [Event("full_stops", "good_habit", checks[0]["t_ms"], checks[-1]["t_ms"] + 1000,
@@ -99,3 +99,19 @@ def full_stops(td: TripData, checks: List[Dict[str, Any]]) -> List[Event]:
                   + (f" ({', '.join(roads)})" if roads else "") + ".",
                   {"stopSigns": len(checks)}, {}, "medium", "stop signs are mapped, GPS samples once a second",
                   "none", [], None)]
+
+
+def blind_corner_stops(td: TripData, checks: List[Dict[str, Any]], th) -> List[Event]:
+    """A double stop at a corner the driver confirmed as blind is a good habit, when the first stop was at the line."""
+    corners = set(td.context.get("blindCorners") or [])
+    line = (th["stop_sign"].get("careful_approach") or {}).get("first_stop_line_m", 8)
+    good = [c for c in checks if c["outcome"] == "careful_approach" and c["nodeId"] in corners
+            and (c.get("firstStopDistanceM") is None or c["firstStopDistanceM"] <= line)]
+    if not good:
+        return []
+    roads = sorted({c["road"] for c in good if c.get("road")})
+    return [Event("blind_corner_stops", "good_habit", good[0]["t_ms"], good[-1]["t_ms"] + 1000,
+                  "Stopped, crept and stopped again at a blind corner",
+                  f"Made your first stop at the line and a second one to look at {len(good)} blind corner{'s' if len(good) != 1 else ''}"
+                  + (f" ({', '.join(roads)})" if roads else "") + ".",
+                  {"blindCorners": len(good)}, {}, "medium", "stop signs are mapped, GPS samples once a second", "none", [], None)]

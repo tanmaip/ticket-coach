@@ -52,6 +52,14 @@ stop_sign:
   full_stop_mph: 1              # minimum speed at or below this = full stop
   rolling_max_mph: 7            # 1–7 mph = rolling stop; above = ran it
   stillness_s: 0.5              # or the accelerometer was still this long = full stop
+  # "Stop, creep forward, stop again, then go" at a blind corner is a careful approach, not a rolling stop.
+  careful_approach:
+    stop_mph: 2.5               # a stop episode: speed at or below this (GPS reads a stop a little high) ...
+    creep_max_mph: 6            # ... a creep between two stops stays at or below this ...
+    creep_max_s: 10             # ... for no longer than this ...
+    max_gap_m: 25               # ... and covers no more ground than this
+    window_after_m: 40          # the window is stretched to this far past the stop sign to see the second stop
+    first_stop_line_m: 8        # at a confirmed blind corner the first stop must be within this distance of the line
 
 red_light:
   before_s: 3                   # light state seen red in the 3 s before crossing the stop line

@@ -264,8 +264,35 @@ def school_zone_speeding(td: TripData, th, offenses, log) -> List[Event]:
 
 # --- Stop signs ----------------------------------------------------------------------
 
+def _careful_approach(td: TripData, window, ca) -> Optional[Dict[str, Any]]:
+    """Two stop episodes with a short, slow creep between them: the first stop's distance to the line, or None."""
+    samples = [(p, td.any_speed_mph(p)) for p in window]
+    samples = [(p, v) for p, v in samples if v is not None]
+    episodes, cur = [], []
+    for p, v in samples:
+        if v <= ca["stop_mph"]:
+            cur.append(p)
+        elif cur:
+            episodes.append(cur); cur = []
+    if cur:
+        episodes.append(cur)
+    if len(episodes) < 2:
+        return None
+    first, second = episodes[0], episodes[1]
+    between = [(p, v) for p, v in samples if first[-1]["t_ms"] < p["t_ms"] < second[0]["t_ms"]]
+    if any(v > ca["creep_max_mph"] for _, v in between):
+        return None
+    if (second[0]["t_ms"] - first[-1]["t_ms"]) / 1000 > ca["creep_max_s"]:
+        return None
+    gap = haversine_m(first[-1]["lat"], first[-1]["lon"], second[0]["lat"], second[0]["lon"])
+    if gap > ca["max_gap_m"]:
+        return None
+    dists = [p["distanceToStopSignM"] for p in first if p.get("distanceToStopSignM") is not None]
+    return {"firstStopDistanceM": None if not dists else round(min(dists), 1), "gapM": round(gap, 1)}
+
+
 def stop_signs(td: TripData, th, offenses, log) -> tuple:
-    """Each counted stop sign: full stop, rolling stop or ran it. Returns (events, checks)."""
+    """Each counted stop sign: full stop, rolling stop or ran it, or a careful approach (stop, creep, stop again). Returns (events, checks)."""
     st = th["stop_sign"]
     nodes = {}
     for seg in td.segments.values():
@@ -283,13 +310,21 @@ def stop_signs(td: TripData, th, offenses, log) -> tuple:
         after = [p for p in fresh if last < p["t_ms"] <= last + 15_000
                  and haversine_m(p["lat"], p["lon"], node["lat"], node["lon"]) <= st["after_m"]]
         window = approach + after
+        ca = st.get("careful_approach")
+        careful = None
+        if ca:
+            wide = [p for p in fresh if last < p["t_ms"] <= last + 20_000
+                    and haversine_m(p["lat"], p["lon"], node["lat"], node["lon"]) <= ca["window_after_m"]]
+            careful = _careful_approach(td, approach + wide, ca)
         speeds = [v for p in window if (v := td.any_speed_mph(p)) is not None]
         t0, t1 = window[0]["t_ms"], window[-1]["t_ms"] + 1000
         still = _still_seconds(td.motion, t0 - 1000, t1 + 1000)
         vmin = min(speeds) if speeds else None
         if vmin is None and still < st["stillness_s"]:
             continue
-        if (vmin is not None and vmin <= st["full_stop_mph"]) or still >= st["stillness_s"]:
+        if careful is not None:
+            outcome = "careful_approach"
+        elif (vmin is not None and vmin <= st["full_stop_mph"]) or still >= st["stillness_s"]:
             outcome = "full_stop"
         elif vmin <= st["rolling_max_mph"]:
             outcome = "rolling_stop"
@@ -300,10 +335,23 @@ def stop_signs(td: TripData, th, offenses, log) -> tuple:
                   if conf == "medium" else f"only {len(speeds)} speed samples in the stop window")
         road = (td.segment(approach[-1]) or {}).get("roadName")
         checks.append({"nodeId": nid, "outcome": outcome, "minSpeedMph": vmin, "stillS": still, "road": road,
-                       "t_ms": last})
+                       "t_ms": last, **({"firstStopDistanceM": careful["firstStopDistanceM"]} if careful else {})})
         _log(log, "stop_sign", outcome, t0, t1, "min_speed_mph", vmin,
              f"full <= {st['full_stop_mph']} mph or still {st['stillness_s']} s; rolling <= {st['rolling_max_mph']}",
              "check")
+        if outcome == "careful_approach":
+            # At a corner the driver confirmed as blind, the first stop must still be made at the line; the second stop is the careful look.
+            if nid in set((td.context.get("blindCorners") or [])) and ca:
+                d = careful["firstStopDistanceM"]
+                if d is not None and d > ca["first_stop_line_m"]:
+                    events.append(Event("rolling_stop", "violation", t0, t1,
+                                        "First stop short of the line at a blind corner" + (f" on {road}" if road else ""),
+                                        f"At a blind corner you stopped twice, which is right, but the first stop was {d:.0f} m from the line: make it at the line.",
+                                        {"minSpeedMph": None if vmin is None else round(vmin, 1), "stopNodeId": nid, "blindCorner": True,
+                                         "firstStopDistanceM": d, "speedSamples": len(speeds)},
+                                        {"firstStopLineM": ca["first_stop_line_m"]}, conf, reason, "low", ["base low: first stop not at the line"],
+                                        None, points=window))
+            continue
         if outcome == "full_stop":
             continue
         weight = "low" if outcome == "rolling_stop" else "medium"
