@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Tanmai Potluri
+# SPDX-License-Identifier: Apache-2.0
+# What a car is changes what "harsh" means for it, and how much a speed that creeps up matters. See docs/vehicles.md in the app repo.
+#
+# A trip may say which car it was (context.json "vehicle": {"bodyType": "suv", "powertrain": "electric", "hp": 320}); a trip that does not
+# uses the base thresholds. Body types set their own harsh acceleration and braking g (merged over thresholds.yaml's `harsh`); cornering keeps
+# the base g. These are STARTING values chosen by size and grip, not measured: replace them with data, and later with each car's learned baseline.
+
+body_types:
+  sedan:     {label: "Sedan",        thresholds: {harsh: {accel_g: 0.30, brake_g: 0.35}}}
+  hatchback: {label: "Hatchback",    thresholds: {harsh: {accel_g: 0.30, brake_g: 0.35}}}
+  wagon:     {label: "Wagon",        thresholds: {harsh: {accel_g: 0.30, brake_g: 0.35}}}
+  coupe:     {label: "Coupe or sports car", thresholds: {harsh: {accel_g: 0.40, brake_g: 0.40}}}
+  suv:       {label: "SUV or crossover",    thresholds: {harsh: {accel_g: 0.27, brake_g: 0.32}}}
+  minivan:   {label: "Minivan or van",      thresholds: {harsh: {accel_g: 0.25, brake_g: 0.30}}}
+  truck:     {label: "Pickup truck",        thresholds: {harsh: {accel_g: 0.22, brake_g: 0.28}}}
+
+# Speed creep: a powerful, quiet car gains speed without the driver feeling it. A speeding event in one weighs one step more.
+speed_creep:
+  powerful_hp: 280                       # at least this much power ...
+  quiet_powertrains: [electric, hybrid]  # ... in a car with one of these. (An electric car counts as powerful whatever its listed power: it is all torque, at once.)
+  extra_weight: 1
+  note: "In a powerful, quiet car speed creeps up without you feeling it. Check the speedometer."

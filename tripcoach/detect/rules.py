@@ -575,25 +575,27 @@ def prohibited_turns(td: TripData, th, offenses, log) -> List[Event]:
 # --- Risk factors ------------------------------------------------------------------
 
 def harsh(td: TripData, th, log) -> List[Event]:
-    """Harsh acceleration, braking or cornering: ``g`` sustained ``min_duration_s`` (10 Hz motion)."""
+    """Harsh acceleration, braking or cornering: its ``g`` sustained ``min_duration_s`` (10 Hz motion). Acceleration and braking may have their own
+    thresholds (``accel_g``, ``brake_g``: a car type's own), cornering and anything unset use ``g``."""
     st = th["harsh"]
     m = td.motion
-    gps_min = st["g"] * st.get("gps_confirm_share", 0.5)
-    specs = [("harsh_acceleration", "Harsh acceleration",
-              lambda s: (s.get("longG") or 0) >= st["g"] and (s.get("gpsAccelG") or 0) >= gps_min),
-             ("harsh_braking", "Harsh braking",
-              lambda s: (s.get("longG") or 0) <= -st["g"] and (s.get("gpsAccelG") or 0) <= -gps_min),
-             ("harsh_cornering", "Harsh cornering",
-              lambda s: abs(s.get("latG") or 0) >= st["g"] and (s.get("speedMph") or 0) >= 5)]
+    share = st.get("gps_confirm_share", 0.5)
+    g_acc, g_brk, g_cor = st.get("accel_g", st["g"]), st.get("brake_g", st["g"]), st["g"]
+    specs = [("harsh_acceleration", "Harsh acceleration", g_acc,
+              lambda s: (s.get("longG") or 0) >= g_acc and (s.get("gpsAccelG") or 0) >= g_acc * share),
+             ("harsh_braking", "Harsh braking", g_brk,
+              lambda s: (s.get("longG") or 0) <= -g_brk and (s.get("gpsAccelG") or 0) <= -g_brk * share),
+             ("harsh_cornering", "Harsh cornering", g_cor,
+              lambda s: abs(s.get("latG") or 0) >= g_cor and (s.get("speedMph") or 0) >= 5)]
     events = []
-    for typ, title, cond in specs:
+    for typ, title, g, cond in specs:
         samples = [(s["t_ms"], cond(s), s) for s in m]
         raw = runs(samples, 100, 150)
         for r0 in raw:                              # each burst must be sustained on its own
             if (r0.end_ms - r0.start_ms) / 1000 < st["min_duration_s"]:
                 _log(log, "harsh", typ, r0.start_ms, r0.end_ms, "peak_g",
                      round(max(abs(s.get("latG" if typ == "harsh_cornering" else "longG") or 0) for s in r0.items), 3),
-                     f">= {st['g']} g for {st['min_duration_s']} s", "below minimum duration")
+                     f">= {g} g for {st['min_duration_s']} s", "below minimum duration")
         sustained = [r0 for r0 in raw if (r0.end_ms - r0.start_ms) / 1000 >= st["min_duration_s"]]
         for r in merge_runs(sustained, th["merge_gap_s"] * 1000):
             dur = round(len(r.items) * 0.1, 1)            # time actually over the threshold
@@ -601,19 +603,19 @@ def harsh(td: TripData, th, log) -> List[Event]:
             peak = max(abs(s.get(key) or 0) for s in r.items)
             if dur < st["min_duration_s"]:
                 _log(log, "harsh", typ, r.start_ms, r.end_ms, "peak_g", round(peak, 3),
-                     f">= {st['g']} g for {st['min_duration_s']} s", "below minimum duration")
+                     f">= {g} g for {st['min_duration_s']} s", "below minimum duration")
                 continue
             v = next((s.get("speedMph") for s in r.items if s.get("speedMph") is not None), None)
             events.append(Event(typ, "risk_factor", r.start_ms, r.end_ms, title,
-                                f"Peak {peak:.2f} g, {dur:.1f} s over {st['g']} g" + (f" at about {v:.0f} mph" if v is not None else "")
+                                f"Peak {peak:.2f} g, {dur:.1f} s over {g} g" + (f" at about {v:.0f} mph" if v is not None else "")
                                 + ". Smooth-driving tip: ease into and out of the pedals and turns.",
                                 {"peakG": round(peak, 3), "secondsOverThreshold": dur, "bursts": len([x for x in sustained if r.start_ms <= x.start_ms <= r.end_ms]),
                                  "speedMph": v},
-                                {"g": st["g"], "minDurationS": st["min_duration_s"]},
+                                {"g": g, "minDurationS": st["min_duration_s"]},
                                 "medium", "phone accelerometer, direction from GPS speed change", "low",
                                 ["base low: alone, a smooth-driving tip"], None,
                                 points=[p for p in td.fresh if r.start_ms - 1000 <= p["t_ms"] <= r.end_ms + 1000]))
-            _log(log, "harsh", typ, r.start_ms, r.end_ms, "peak_g", round(peak, 3), f">= {st['g']} g", "event")
+            _log(log, "harsh", typ, r.start_ms, r.end_ms, "peak_g", round(peak, 3), f">= {g} g", "event")
     return events
 
 

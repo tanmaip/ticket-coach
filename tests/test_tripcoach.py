@@ -773,3 +773,51 @@ def test_a_rolling_stop_from_the_phone_is_low_weight_and_never_a_headline_but_a_
     capped = next(e for e in run_source("phone", heavy)["events"] if e.type == "speeding")
     assert any("at most low from a phone source" in r for r in capped.weight_reasons)
     assert [e.weight for e in run_source("dashcam-file", heavy)["events"] if e.type == "speeding"] != ["low"]
+
+
+# --- Vehicle types ----------------------------------------------------------------------
+
+from tripcoach.detect.core import VehicleTypes  # noqa: E402
+
+VT = VehicleTypes(load_yaml(ROOT / "config" / "vehicle_types.yaml"))
+
+
+def braking(g, vehicle=None):
+    pts = drive(30, 30)
+    td = trip(pts, motion=motion_burst(5, longG=-g, gps=-g, n=5))
+    if vehicle:
+        td.context["vehicle"] = vehicle
+    return [e.type for e in detect(td, TH, CAL, OFF, DEFS, VT)["events"] if e.type == "harsh_braking"]
+
+
+def test_each_car_type_has_its_own_harsh_thresholds_and_an_unknown_car_keeps_the_base():
+    assert braking(0.31) == ["harsh_braking"]                                              # no car: the base 0.30
+    assert braking(0.31, {"bodyType": "sedan"}) == []                                       # a sedan brakes harder before it is harsh (0.35)
+    assert braking(0.31, {"bodyType": "truck"}) == ["harsh_braking"]                        # a truck is harsh from 0.28
+    assert braking(0.37, {"bodyType": "sedan"}) == ["harsh_braking"]
+    assert braking(0.31, {"bodyType": "unheard-of"}) == ["harsh_braking"]                   # an unknown type is the base
+    assert VT.thresholds_for(TH, {"bodyType": "suv"})["harsh"]["accel_g"] == 0.27 and VT.thresholds_for(TH, None) is TH
+    assert TH["harsh"]["g"] == 0.30 and "accel_g" not in TH["harsh"]                         # the base is never changed
+    assert VT.thresholds_for(TH, {"bodyType": "suv"})["harsh"]["g"] == 0.30                  # cornering keeps the base
+
+
+def test_speed_creep_weighs_more_in_a_powerful_quiet_car_only():
+    assert VT.powerful_and_quiet({"powertrain": "electric"}) and VT.powerful_and_quiet({"powertrain": "hybrid", "hp": 300})
+    assert not VT.powerful_and_quiet({"powertrain": "hybrid", "hp": 120}) and not VT.powerful_and_quiet({"powertrain": "gas", "hp": 500}) and not VT.powerful_and_quiet(None)
+    pts = drive(10, 38) + drive(30, 55, start=10) + drive(5, 38, start=40)
+
+    def weight(vehicle):
+        td = trip(pts)
+        if vehicle:
+            td.context["vehicle"] = vehicle
+        return next(e for e in detect(td, TH, CAL, OFF, DEFS, VT)["events"] if e.type == "speeding")
+    plain, quiet = weight(None), weight({"bodyType": "sedan", "powertrain": "electric"})
+    assert plain.weight == "medium" and quiet.weight == "high"
+    assert any("speed creeps up" in r for r in quiet.weight_reasons) and not any("speed creeps up" in r for r in plain.weight_reasons)
+
+
+def test_the_events_document_records_the_car():
+    from tripcoach.detect.run import events_document
+    td = trip(drive(20, 38)); td.context["vehicle"] = {"bodyType": "suv", "powertrain": "gas", "hp": 250}
+    assert events_document(td, detect(td, TH, CAL, OFF, DEFS, VT), "T")["vehicle"]["bodyType"] == "suv"
+    assert "vehicle" not in events_document(trip(drive(20, 38)), detect(trip(drive(20, 38)), TH, CAL, OFF, DEFS, VT), "T")

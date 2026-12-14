@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .. import EVENTS_VERSION
 from ..home import Home
 from . import habits, rules
-from .core import (CONFIDENCES, WEIGHTS, Event, EventSources, TripData, context_factors, enforcement_windows, haversine_m,
+from .core import (CONFIDENCES, WEIGHTS, Event, EventSources, TripData, VehicleTypes, context_factors, enforcement_windows, haversine_m,
                    load_yaml, local_iso, location_key, merge_events, place)
 
 CATEGORY_LABEL = {"possible_ticket": "possible ticket", "worth_a_look": "worth a look", "good_habit": "good habit"}
@@ -25,7 +25,8 @@ def run(home: Home, trip_id: str) -> Dict[str, Any]:
     cal = load_yaml(home.config / "enforcement_calendar.yaml")
     offenses = load_yaml(home.config / "offenses.yaml")
     td = TripData.load(src)
-    result = detect(td, th, cal, offenses, EventSources(load_yaml(home.config / "event_sources.yaml")))
+    result = detect(td, th, cal, offenses, EventSources(load_yaml(home.config / "event_sources.yaml")),
+                    VehicleTypes(load_yaml(home.config / "vehicle_types.yaml")))
 
     tmp = out.with_name(out.name + ".tmp")
     if tmp.exists():
@@ -58,13 +59,15 @@ CHECK_EVENTS = {
 
 
 def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict[str, Any],
-           defs: Optional[EventSources] = None) -> Dict[str, Any]:
+           defs: Optional[EventSources] = None, vehicles: Optional[VehicleTypes] = None) -> Dict[str, Any]:
     """All rules, links, windows and the not-checked list (in memory). With ``defs`` (config/event_sources.yaml) detection reads only the
     definitions for the trip's source: thresholds are that source's, a check whose events the source cannot detect does not run, and an
     event type the source has no entry for is never produced. Without ``defs`` nothing is restricted (as before sources existed)."""
     source = td.source
     if defs is not None:
         th = defs.thresholds_for(th, source)
+    if vehicles is not None:
+        th = vehicles.thresholds_for(th, td.vehicle)          # the car's own harsh thresholds (a trip whose car is unknown keeps the base)
 
     def can(check: str) -> bool:
         return defs is None or defs.supports_any(CHECK_EVENTS[check], source)
@@ -221,6 +224,10 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
             ev.context += windows
             if windows:
                 ev.raise_weight("enforcement window: " + ", ".join(w.split(":", 1)[-1].replace("_", " ") for w in windows))
+    if vehicles is not None and vehicles.powerful_and_quiet(td.vehicle):
+        for ev in events:
+            if ev.type in ("speeding", "school_zone_speeding") and ev.kind != "good_habit":
+                ev.raise_weight("powerful, quiet car: speed creeps up without you feeling it", int(vehicles.speed_creep.get("extra_weight", 1)))
     if defs is not None:
         for ev in events:
             cap = defs.max_weight(ev.type, source)
@@ -357,7 +364,7 @@ def events_document(td: TripData, result: Dict[str, Any], trip_id: str) -> Dict[
                    "risk_factor": sum(e["kind"] == "risk_factor" for e in evs),
                    "good_habit_events": sum(e["kind"] == "good_habit" for e in evs),
                    "needs_review": sum(e["needsReview"] for e in evs) + len(obs), "observations": len(obs)})
-    return {"eventsVersion": EVENTS_VERSION, "source": td.source, "enrichmentVersion": td.context.get("enrichmentVersion"),
+    return {"eventsVersion": EVENTS_VERSION, "source": td.source, **({"vehicle": td.vehicle} if td.vehicle else {}), "enrichmentVersion": td.context.get("enrichmentVersion"),
             "tripId": td.context.get("tripId") or trip_id, "localTimeZone": str(td.tz),
             "events": evs, "observations": obs,
             "notChecked": result["notChecked"], "checks": result["checks"], "counts": counts,

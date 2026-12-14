@@ -57,6 +57,12 @@ class TripData:
                    sensors=sensors, motion=jl("motion_10hz.jsonl"))
 
     @property
+    def vehicle(self) -> Optional[Dict[str, Any]]:
+        """The car the trip was in, if the trip says: {"bodyType", "powertrain", "hp"}. None is a trip whose car is unknown."""
+        v = self.context.get("vehicle")
+        return v if isinstance(v, dict) and v else None
+
+    @property
     def source(self) -> str:
         """Where the trip's data came from (see config/event_sources.yaml). A trip that says nothing is a dashcam-file trip: that is
         all this pipeline processed before sources existed."""
@@ -460,3 +466,32 @@ class EventSources:
             for section, over in (((by_source.get(source) or {}).get("thresholds")) or {}).items():
                 out[section] = {**(out.get(section) or {}), **over}
         return out
+
+
+# --- Vehicle types ---------------------------------------------------------------------
+
+class VehicleTypes:
+    """What kind of car a trip was in changes its harsh thresholds, and how much a creeping speed matters (config/vehicle_types.yaml)."""
+
+    def __init__(self, doc: Dict[str, Any]):
+        self.body_types: Dict[str, Any] = doc.get("body_types") or {}
+        self.speed_creep: Dict[str, Any] = doc.get("speed_creep") or {}
+
+    def thresholds_for(self, base: Dict[str, Any], vehicle: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        """The base thresholds with the car's body type's own values merged over them; a trip with no car, or an unknown type, is unchanged."""
+        over = ((self.body_types.get((vehicle or {}).get("bodyType")) or {}).get("thresholds")) or {}
+        if not over:
+            return base
+        out = copy.deepcopy(base)
+        for section, values in over.items():
+            out[section] = {**(out.get(section) or {}), **values}
+        return out
+
+    def powerful_and_quiet(self, vehicle: Optional[Dict[str, Any]]) -> bool:
+        v, sc = vehicle or {}, self.speed_creep
+        if not v or not sc:
+            return False
+        powertrain = v.get("powertrain")
+        quiet = powertrain in (sc.get("quiet_powertrains") or [])
+        powerful = powertrain == "electric" or (v.get("hp") or 0) >= sc.get("powerful_hp", 10 ** 9)
+        return quiet and powerful
