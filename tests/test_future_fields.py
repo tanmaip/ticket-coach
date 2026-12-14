@@ -96,7 +96,7 @@ def test_location_key_is_null_off_the_map_and_for_whole_trip_habits():
 
 
 def test_every_event_has_location_key_synthetic_false_and_the_trip_has_a_time_zone():
-    pts = [dict(p, wayOffsetM=100.0 + i * 15) for i, p in enumerate(drive(8, 38) + drive(20, 50, start=8))]
+    pts = [dict(p, wayOffsetM=100.0 + i * 15) for i, p in enumerate(drive(8, 38) + drive(20, 52, start=8))]
     td = trip(pts, localTimeZone="America/Chicago")
     doc = events_document(td, detect(td, TH, CAL, OFF), "T")
     assert doc["localTimeZone"] == "America/Chicago" and doc["events"]
