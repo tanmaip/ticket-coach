@@ -38,6 +38,7 @@ def run(home: Home, trip_id: str) -> Dict[str, Any]:
     review.refresh(home, trip_id, doc, tmp, previous=out / "review.json")
     (tmp / "trip_report_input.json").write_text(json.dumps(report_input(td, doc), indent=2, ensure_ascii=False) + "\n")
     (tmp / "route.json").write_text(json.dumps(route_fingerprint(td), indent=2) + "\n")
+    (tmp / "speed.json").write_text(json.dumps(speed_document(td, result, th, trip_id), indent=2, ensure_ascii=False) + "\n")
     write_detections(tmp / "debug" / "detections.csv", result["log"], td)
     from ..html import stage3_page
     (tmp / "summary.html").write_text(stage3_page(trip_id, td, doc))
@@ -179,6 +180,13 @@ def detect(td: TripData, th: Dict[str, Any], cal: Dict[str, Any], offenses: Dict
         ev.linked = [by_obj.get(x, x) for x in ev.linked if x in by_obj or isinstance(x, str)]
     return {"events": all_events, "observations": observations, "notChecked": not_checked, "checks": checks,
             "log": log, "stopChecks": stop_checks}
+
+
+def speed_document(td: TripData, result: Dict[str, Any], th: Dict[str, Any], trip_id: str) -> Dict[str, Any]:
+    """The speed and acceleration view's input for one trip: every stretch above the limit (separate from the violations)."""
+    ran = (result["checks"].get("speeding") or {}).get("status") == "ran"
+    return {"version": 1, "tripId": trip_id, "overMph": th["speeding"]["over_mph"], "checked": ran,
+            "stretches": rules.speed_stretches(td, th) if ran else []}
 
 
 def review_marks(td: TripData, events: List[Event], th: Dict[str, Any]) -> None:

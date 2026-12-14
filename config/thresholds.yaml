@@ -19,8 +19,10 @@ detectors:
   yawn: {verified: false}
 
 speeding:
-  over_mph: 5                   # at least this many mph over the limit ...
-  min_duration_s: 5             # ... for at least this long (GPS Doppler speed only)
+  over_mph: 10                  # MORE than this many mph over the limit (so +10 exactly is not a violation) ...
+  min_duration_s: 5             # ... for at least this long (GPS Doppler speed only); shorter overshoots are ignored
+  grace_s: 4                    # around a change of limit (this many seconds either side) the higher of the two limits
+                                # counts: the map's change point and the driver's slowing rarely line up
   # Duration sets a cap on confidence and the base weight:
   duration_bands:               # [min seconds, confidence cap, weight]
     - [5, low, low]             # 5–14 s: possible
@@ -30,6 +32,12 @@ speeding:
   high_confidence_min_snap: 0.8 # user-confirmed / OSM limits need this snap confidence for "high"
   gentle_g: 0.10                # wording of the acceleration sentence: gentle < 0.10 g,
   moderate_g: 0.25              # moderate < 0.25 g, otherwise hard
+
+# The speed and acceleration view (separate from violations): every stretch above the limit, however small.
+speed_view:
+  min_over_mph: 1               # a stretch is at least this many mph over the (effective) limit ...
+  min_duration_s: 3             # ... for at least this long
+  band_mph: 10                  # split: peak up to this far over = "within10", more = "over10"
 
 school_zone_speeding:
   over_mph: 1                   # over the zone limit by more than this ...

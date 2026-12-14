@@ -61,28 +61,50 @@ def _limit_confidence(td: TripData, p, th) -> tuple:
     return "low", reason
 
 
+def effective_limits(td: TripData, grace_s: float) -> Dict[int, float]:
+    """The limit that counts at each sample (by t_ms). Normally the road's own. Within ``grace_s`` seconds either side of a change of
+    limit, the higher of the two: where the map says the limit changes and where a driver can actually slow down are not the same place."""
+    pts = []
+    for p in td.fresh:
+        seg = td.segment(p)
+        lim = seg.get("speedLimitMph") if seg else None
+        if lim is not None:
+            pts.append((p["t_ms"], lim))
+    eff = {t: lim for t, lim in pts}
+    grace = grace_s * 1000
+    for i in range(1, len(pts)):
+        if pts[i][1] != pts[i - 1][1]:
+            tc, hi = pts[i][0], max(pts[i][1], pts[i - 1][1])
+            for t, _ in pts:
+                if abs(t - tc) <= grace and eff[t] < hi:
+                    eff[t] = hi
+    return eff
+
+
 def speeding(td: TripData, th, offenses, log) -> List[Event]:
-    """GPS Doppler speed at least ``over_mph`` over the limit for ``min_duration_s``.
-    One offense per stretch, cited by the band of the peak mph over."""
+    """GPS Doppler speed MORE than ``over_mph`` over the (effective) limit for ``min_duration_s``.
+    One offense per stretch, cited by the band of the peak mph over. Up to ``over_mph`` over is not a violation:
+    it shows in the speed and acceleration view instead."""
     st = th["speeding"]
+    eff = effective_limits(td, st.get("grace_s", 0))
     samples = []
     for p in td.fresh:
         v, seg = td.doppler_mph(p), td.segment(p)
         lim = seg.get("speedLimitMph") if seg else None
         if v is None or lim is None:
             continue
-        samples.append((p["t_ms"], v - lim >= st["over_mph"], p))
+        samples.append((p["t_ms"], v - eff[p["t_ms"]] > st["over_mph"], p))
     events = []
     rs = merge_runs(runs(samples, 1000, 3000), th["merge_gap_s"] * 1000)
     for r in rs:
         dur = (r.end_ms - r.start_ms) / 1000
-        peak = max(r.items, key=lambda p: td.doppler_mph(p) - td.segment(p)["speedLimitMph"])
+        peak = max(r.items, key=lambda p: td.doppler_mph(p) - eff[p["t_ms"]])
         peak_v = td.doppler_mph(peak)
         lim = td.segment(peak)["speedLimitMph"]
         over = peak_v - lim
         if dur < st["min_duration_s"]:
             _log(log, "speeding", "speeding", r.start_ms, r.end_ms, "peak_mph_over", round(over, 1),
-                 f">= {st['over_mph']} mph for {st['min_duration_s']} s", "below minimum duration")
+                 f"> {st['over_mph']} mph for {st['min_duration_s']} s", "below minimum duration")
             continue
         cap, weight, band_label = _duration_band(dur, st["duration_bands"])
         lconf = [_limit_confidence(td, p, th) for p in r.items]
@@ -115,8 +137,54 @@ def speeding(td: TripData, th, offenses, log) -> List[Event]:
                    _cite(offenses, "speeding", band=_band(over, st["mph_over_bands"])), points=r.items)
         events.append(ev)
         _log(log, "speeding", "speeding", r.start_ms, r.end_ms, "peak_mph_over", round(over, 1),
-             f">= {st['over_mph']} mph for {st['min_duration_s']} s", "event")
+             f"> {st['over_mph']} mph for {st['min_duration_s']} s", "event")
     return events
+
+
+# Limits that are facts (a tagged or confirmed limit); anything else is the app's guess.
+VERIFIED_LIMIT_SOURCES = ("osm", "user_confirmed")
+
+
+def speed_stretches(td: TripData, th) -> List[Dict[str, Any]]:
+    """Every stretch above the limit, however small: how far over, how long, and how the car accelerated after crossing.
+    Separate from violations. ``band`` is "within10" when the peak was at most ``speeding.over_mph`` over, else "over10"."""
+    st, sv = th["speeding"], th.get("speed_view") or {"min_over_mph": 1, "min_duration_s": 3}
+    eff = effective_limits(td, st.get("grace_s", 0))
+    samples = []
+    for p in td.fresh:
+        v, seg = td.doppler_mph(p), td.segment(p)
+        lim = seg.get("speedLimitMph") if seg else None
+        if v is None or lim is None:
+            continue
+        samples.append((p["t_ms"], v - eff[p["t_ms"]] >= sv["min_over_mph"], p))
+    out = []
+    for r in merge_runs(runs(samples, 1000, 3000), th["merge_gap_s"] * 1000):
+        dur = (r.end_ms - r.start_ms) / 1000
+        if dur < sv["min_duration_s"]:
+            continue
+        peak = max(r.items, key=lambda p: td.doppler_mph(p) - eff[p["t_ms"]])
+        peak_v = td.doppler_mph(peak)
+        seg = td.segment(peak)
+        lim = seg["speedLimitMph"]
+        over = peak_v - lim
+        mean_over = sum(td.doppler_mph(p) - td.segment(p)["speedLimitMph"] for p in r.items) / len(r.items)
+        before = [p for p in td.fresh if r.start_ms - 60_000 <= p["t_ms"] < r.start_ms
+                  and td.doppler_mph(p) is not None and td.segment(p) and td.segment(p).get("speedLimitMph")]
+        cross = next((p for p in reversed(before) if td.doppler_mph(p) <= td.segment(p)["speedLimitMph"]), None)
+        avg_g = peak_g = None
+        if cross is not None and peak["t_ms"] > cross["t_ms"]:
+            path = [cross] + [p for p in td.fresh if cross["t_ms"] < p["t_ms"] <= peak["t_ms"] and td.doppler_mph(p) is not None]
+            avg_g = (peak_v - td.doppler_mph(cross)) * MPH_TO_MS / ((peak["t_ms"] - cross["t_ms"]) / 1000) / 9.81
+            gs = [(td.doppler_mph(b) - td.doppler_mph(a)) * MPH_TO_MS / ((b["t_ms"] - a["t_ms"]) / 1000) / 9.81
+                  for a, b in zip(path, path[1:]) if b["t_ms"] > a["t_ms"]]
+            peak_g = max(gs) if gs else None
+        src = seg.get("limitSource")
+        out.append({"startMs": r.start_ms, "endMs": r.end_ms, "roadName": seg.get("roadName"), "limitMph": lim, "limitSource": src,
+                    "limitIsGuess": src not in VERIFIED_LIMIT_SOURCES, "peakMph": round(peak_v, 1), "peakOver": round(over, 1),
+                    "meanOver": round(mean_over, 1), "durationS": round(dur, 1),
+                    "accelAvgG": None if avg_g is None else round(avg_g, 3), "accelPeakG": None if peak_g is None else round(peak_g, 3),
+                    "band": "over10" if over > st["over_mph"] else "within10"})
+    return out
 
 
 # --- School zone speeding ------------------------------------------------------------

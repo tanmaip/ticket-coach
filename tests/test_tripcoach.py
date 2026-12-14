@@ -88,19 +88,21 @@ def test_runs_and_merge():
 
 def test_speeding_duration_sets_confidence_and_weight_bands():
     for dur, conf, weight in [(8, "low", "low"), (20, "medium", "medium"), (65, "high", "high")]:
-        pts = drive(10, 38) + drive(dur, 47, start=10) + drive(5, 38, start=10 + dur)
+        pts = drive(10, 38) + drive(dur, 52, start=10) + drive(5, 38, start=10 + dur)
         evs = rules.speeding(trip(pts), TH, OFF, [])
         assert len(evs) == 1, dur
         e = evs[0]
         assert (e.confidence, e.weight) == (conf, weight), dur
-        assert e.could_be_cited["band"] == "1–10 mph over" and e.metrics["peakMph"] == 47
+        assert e.could_be_cited["band"] == "11–15 mph over" and e.metrics["peakMph"] == 52
 
 
-def test_speeding_needs_five_seconds_and_five_over():
+def test_speeding_needs_five_seconds_and_more_than_ten_over():
     log = []
-    assert rules.speeding(trip(drive(10, 38) + drive(4, 50, start=10) + drive(5, 38, start=14)), TH, OFF, log) == []
+    assert rules.speeding(trip(drive(10, 38) + drive(4, 52, start=10) + drive(5, 38, start=14)), TH, OFF, log) == []
     assert log[0]["outcome"] == "below minimum duration"
     assert rules.speeding(trip(drive(30, 44)), TH, OFF, []) == []          # 4 over is not enough
+    assert rules.speeding(trip(drive(30, 50)), TH, OFF, []) == []          # exactly 10 over is not more than 10
+    assert len(rules.speeding(trip(drive(30, 51)), TH, OFF, [])) == 1      # 11 over is
 
 
 def test_speeding_band_and_acceleration_sentence():
@@ -113,21 +115,21 @@ def test_speeding_band_and_acceleration_sentence():
 
 def test_speeding_confidence_from_limit_source():
     def conf(**s):
-        pts = drive(70, 50)
+        pts = drive(70, 52)
         return rules.speeding(trip(pts, [seg(**s)]), TH, OFF, [])[0].confidence
     assert conf(source="user_confirmed") == "high"
     assert conf(source="osm") == "high"
     assert conf(source="inferred_from_neighbor", conf="medium") == "medium"
     assert conf(source="inferred_from_neighbor", conf="low") == "low"
     assert conf(source="inferred_from_road_class", conf="low") == "low"
-    weak = rules.speeding(trip(drive(70, 50, snap=0.7)), TH, OFF, [])[0]
+    weak = rules.speeding(trip(drive(70, 52, snap=0.7)), TH, OFF, [])[0]
     assert weak.confidence == "low" and "weak road match" in weak.confidence_reason
 
 
 def test_speeding_ignores_position_speed_and_merges_close_stretches():
     pts = [pt(i, None, speedFromPositionMph=60) for i in range(20)]
     assert rules.speeding(trip(pts), TH, OFF, []) == []
-    pts = drive(6, 50) + drive(5, 38, start=6) + drive(6, 50, start=11)          # 5 s apart → one event
+    pts = drive(6, 52) + drive(5, 38, start=6) + drive(6, 52, start=11)          # 5 s apart → one event
     evs = rules.speeding(trip(pts), TH, OFF, [])
     assert len(evs) == 1 and evs[0].duration_s >= 17
 
@@ -313,7 +315,7 @@ def test_harsh_needs_sustained_g_and_gps_agreement():
 
 
 def test_harsh_links_raise_incident_weight_and_cut_in_sets_none():
-    pts = drive(8, 38) + drive(20, 50, start=8)
+    pts = drive(8, 38) + drive(20, 52, start=8)
     td = trip(pts, motion=motion_burst(5, longG=0.4, gps=0.3))
     result = detect(td, TH, CAL, OFF)
     sp = next(e for e in result["events"] if e.type == "speeding")
@@ -380,7 +382,7 @@ def test_enforcement_windows_raise_weight_not_confidence():
     assert set(enforcement_windows(late, CAL)) == {"late_night", "weekend_night"}
     xmas = int(datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc).timestamp() * 1000)
     assert enforcement_windows(xmas, CAL) == ["holiday:Christmas and New Year"]
-    pts = [dict(p, t_ms=p["t_ms"] - T0 + late) for p in drive(8, 38) + drive(20, 50, start=8)]
+    pts = [dict(p, t_ms=p["t_ms"] - T0 + late) for p in drive(8, 38) + drive(20, 52, start=8)]
     sp = next(e for e in detect(trip(pts), TH, CAL, OFF)["events"] if e.type == "speeding")
     assert "late_night" in sp.context and sp.weight == "high" and sp.confidence == "medium"
 
@@ -388,7 +390,7 @@ def test_enforcement_windows_raise_weight_not_confidence():
 # --- Outputs -------------------------------------------------------------------------
 
 def test_events_document_and_report_input_have_no_coordinates():
-    pts = drive(8, 38) + drive(20, 50, start=8)
+    pts = drive(8, 38) + drive(20, 52, start=8)
     td = trip(pts)
     doc = events_document(td, detect(td, TH, CAL, OFF), "T")
     e = next(e for e in doc["events"] if e["type"] == "speeding")
@@ -417,7 +419,7 @@ def test_harsh_links_to_tickets_within_the_window():
     far = trip(pts, [seg(stopNodes=[node])], motion=motion_burst(26, longG=-0.45, gps=-0.3))   # 13 s after the stop window: no link
     stop2 = next(e for e in detect(far, TH, CAL, OFF)["events"] if e.type == "rolling_stop")
     assert not stop2.linked and stop2.weight == "low"
-    sp = drive(8, 38) + drive(20, 50, start=8)
+    sp = drive(8, 38) + drive(20, 52, start=8)
     sp_ev = next(e for e in detect(trip(sp, motion=motion_burst(12, latG=0.4)), TH, CAL, OFF)["events"] if e.type == "speeding")
     assert any("cornering hard while speeding" in r for r in sp_ev.weight_reasons)
 
@@ -439,13 +441,13 @@ def test_same_type_events_under_60s_apart_merge_keeping_worst_values_and_total_d
     assert m.weight == "medium" and len(m.occurrences) == 2 and "Combined 2 detections" in m.description
     assert (m.start_ms, m.end_ms) == (T0, T0 + 52_000)
     # In the pipeline: two speeding stretches 30 s apart become one event.
-    pts = drive(6, 50) + drive(30, 38, start=6) + drive(6, 52, start=36)
+    pts = drive(6, 52) + drive(30, 38, start=6) + drive(6, 52, start=36)
     sp = [e for e in detect(trip(pts), TH, CAL, OFF)["events"] if e.type == "speeding"]
     assert len(sp) == 1 and sp[0].metrics["peakMph"] == 52 and len(sp[0].occurrences) == 2
 
 
 def test_low_confidence_events_are_at_most_medium_weight_and_need_review():
-    pts = drive(70, 50)                                     # 60 s+ over → base weight high
+    pts = drive(70, 52)                                     # 60 s+ over → base weight high
     late = int(datetime(2026, 12, 6, 7, 30, tzinfo=timezone.utc).timestamp() * 1000)
     pts = [dict(p, t_ms=p["t_ms"] - T0 + late) for p in pts]
     td = trip(pts, [seg(source="inferred_from_road_class", conf="low")])
@@ -659,3 +661,33 @@ def test_import_refuses_different_files_with_same_id(home, make_trip, capsys):
     assert main(["import", str(folder)]) == 0 and "already imported" in capsys.readouterr().out
     (folder / "extra.txt").write_text("x")
     assert main(["import", str(folder)]) == 1 and "already exists" in capsys.readouterr().err
+
+
+# --- Grace around a change of limit, and the speed and acceleration view -------------------
+
+def test_grace_zone_uses_the_higher_limit_around_a_change_of_limit():
+    # Limit drops from 55 to 35 at t=20 s; the driver is still at 55 for 3 s after the sign: inside the grace.
+    segs = [seg(way=1, limit=55.0), seg(way=2, limit=35.0)]
+    pts = drive(20, 55) + drive(3, 55, start=20, way=2) + drive(20, 36, start=23, way=2)
+    td = trip(pts, segs)
+    eff = rules.effective_limits(td, 4)
+    assert eff[T0 + 21_000] == 55.0 and eff[T0 + 30_000] == 35.0            # inside the grace: the old, higher limit; later the new one
+    assert rules.speeding(td, TH, OFF, []) == []                            # 20 over the new limit for 3 s, within grace, and brief
+    # Without any grace the same slowing is a violation of 20 over for the 3 s... which is brief anyway: use a longer overshoot.
+    slow = drive(20, 55) + drive(12, 55, start=20, way=2) + drive(10, 36, start=32, way=2)
+    evs = rules.speeding(trip(slow, segs), TH, OFF, [])
+    assert len(evs) == 1 and evs[0].duration_s < 12                          # the first 4 s after the change do not count
+
+
+def test_speed_stretches_split_at_ten_over_and_mark_guessed_limits():
+    pts = drive(10, 38) + drive(8, 44, start=10) + drive(10, 38, start=18) + drive(8, 53, start=28) + drive(5, 38, start=36)
+    td = trip(pts, [seg(source="inferred_from_road_class", conf="low")])
+    got = rules.speed_stretches(td, TH)
+    assert [(s["band"], s["peakOver"]) for s in got] == [("within10", 4.0), ("over10", 13.0)]
+    assert all(s["limitIsGuess"] for s in got) and all(s["durationS"] >= 3 for s in got)
+    verified = rules.speed_stretches(trip(pts), TH)
+    assert not any(s["limitIsGuess"] for s in verified)
+    assert got[0]["accelAvgG"] is not None and got[0]["accelPeakG"] is not None
+    assert rules.speed_stretches(trip(drive(30, 38)), TH) == []
+    # only the over-10 stretch is a violation; the other is in the view only
+    assert len(rules.speeding(trip(pts), TH, OFF, [])) == 1
