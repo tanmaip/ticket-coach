@@ -8,6 +8,7 @@ Weight never changes confidence.
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 from dataclasses import dataclass, field
@@ -31,6 +32,9 @@ def load_yaml(path: Path) -> Dict[str, Any]:
 
 # --- Trip data -----------------------------------------------------------------
 
+DEFAULT_SOURCE = "dashcam-file"
+
+
 @dataclass
 class TripData:
     """Everything stage 3 reads, all from 02_enriched/."""
@@ -51,6 +55,12 @@ class TripData:
                    context=json.loads((folder / "context.json").read_text()),
                    quality=json.loads((folder / "data_quality.json").read_text()),
                    sensors=sensors, motion=jl("motion_10hz.jsonl"))
+
+    @property
+    def source(self) -> str:
+        """Where the trip's data came from (see config/event_sources.yaml). A trip that says nothing is a dashcam-file trip: that is
+        all this pipeline processed before sources existed."""
+        return self.context.get("source") or DEFAULT_SOURCE
 
     # Derived views ---------------------------------------------------------------
 
@@ -412,3 +422,34 @@ def haversine_m(lat1, lon1, lat2, lon2) -> float:
     p1, p2 = math.radians(lat1), math.radians(lat2)
     a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
     return 2 * 6_371_008.8 * math.asin(math.sqrt(min(1.0, a)))
+
+
+# --- Event sources -------------------------------------------------------------------
+
+class EventSources:
+    """Which sources can detect which event types, and at what thresholds and confidence (config/event_sources.yaml)."""
+
+    def __init__(self, doc: Dict[str, Any]):
+        self.sources: Dict[str, Any] = doc.get("sources") or {}
+        self.events: Dict[str, Dict[str, Any]] = doc.get("events") or {}
+
+    def supports(self, event_type: str, source: str) -> bool:
+        """A type the table does not list is not restricted; a listed type needs an entry for the source."""
+        return source in self.events[event_type] if event_type in self.events else True
+
+    def supports_any(self, event_types, source: str) -> bool:
+        return any(self.supports(t, source) for t in event_types)
+
+    def max_confidence(self, event_type: str, source: str) -> Optional[str]:
+        return ((self.events.get(event_type) or {}).get(source) or {}).get("max_confidence")
+
+    def note(self, event_type: str, source: str) -> Optional[str]:
+        return ((self.events.get(event_type) or {}).get(source) or {}).get("note")
+
+    def thresholds_for(self, base: Dict[str, Any], source: str) -> Dict[str, Any]:
+        """The thresholds this source uses: the base values with each supported event's overrides for the source merged over them."""
+        out = copy.deepcopy(base)
+        for event_type, by_source in self.events.items():
+            for section, over in (((by_source.get(source) or {}).get("thresholds")) or {}).items():
+                out[section] = {**(out.get(section) or {}), **over}
+        return out
