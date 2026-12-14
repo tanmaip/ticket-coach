@@ -761,3 +761,96 @@ def test_every_event_type_in_the_pack_is_listed_with_at_least_one_source():
     # Rolling stops stay a possible violation on the phone: it has an entry, with no cap below "high".
     assert DEFS.supports("rolling_stop", "phone") and DEFS.max_confidence("rolling_stop", "phone") == "high"
     assert not DEFS.supports("following_too_closely", "phone") and DEFS.supports("following_too_closely", "dashcam-file")
+
+
+# --- Weight caps and headlines by source ----------------------------------------------------
+
+def test_a_rolling_stop_from_the_phone_is_low_weight_and_never_a_headline_but_a_dashcam_keeps_its_weight():
+    assert DEFS.max_weight("rolling_stop", "phone") == "low" and DEFS.max_weight("rolling_stop", "dashcam-file") is None
+    assert not DEFS.headline("rolling_stop", "phone") and DEFS.headline("rolling_stop", "dashcam-file") and DEFS.headline("speeding", "phone")
+    heavy = EventSources({"events": {"speeding": {"phone": {"max_weight": "low"}, "dashcam-file": {}}}})
+    assert [e.weight for e in run_source("phone", heavy)["events"] if e.type == "speeding"] == ["low"]
+    capped = next(e for e in run_source("phone", heavy)["events"] if e.type == "speeding")
+    assert any("at most low from a phone source" in r for r in capped.weight_reasons)
+    assert [e.weight for e in run_source("dashcam-file", heavy)["events"] if e.type == "speeding"] != ["low"]
+
+
+# --- Vehicle types ----------------------------------------------------------------------
+
+from tripcoach.detect.core import VehicleTypes  # noqa: E402
+
+VT = VehicleTypes(load_yaml(ROOT / "config" / "vehicle_types.yaml"))
+
+
+def braking(g, vehicle=None):
+    pts = drive(30, 30)
+    td = trip(pts, motion=motion_burst(5, longG=-g, gps=-g, n=5))
+    if vehicle:
+        td.context["vehicle"] = vehicle
+    return [e.type for e in detect(td, TH, CAL, OFF, DEFS, VT)["events"] if e.type == "harsh_braking"]
+
+
+def test_each_car_type_has_its_own_harsh_thresholds_and_an_unknown_car_keeps_the_base():
+    assert braking(0.31) == ["harsh_braking"]                                              # no car: the base 0.30
+    assert braking(0.31, {"bodyType": "sedan"}) == []                                       # a sedan brakes harder before it is harsh (0.35)
+    assert braking(0.31, {"bodyType": "truck"}) == ["harsh_braking"]                        # a truck is harsh from 0.28
+    assert braking(0.37, {"bodyType": "sedan"}) == ["harsh_braking"]
+    assert braking(0.31, {"bodyType": "unheard-of"}) == ["harsh_braking"]                   # an unknown type is the base
+    assert VT.thresholds_for(TH, {"bodyType": "suv"})["harsh"]["accel_g"] == 0.27 and VT.thresholds_for(TH, None) is TH
+    assert TH["harsh"]["g"] == 0.30 and "accel_g" not in TH["harsh"]                         # the base is never changed
+    assert VT.thresholds_for(TH, {"bodyType": "suv"})["harsh"]["g"] == 0.30                  # cornering keeps the base
+
+
+def test_speed_creep_weighs_more_in_a_powerful_quiet_car_only():
+    assert VT.powerful_and_quiet({"powertrain": "electric"}) and VT.powerful_and_quiet({"powertrain": "hybrid", "hp": 300})
+    assert not VT.powerful_and_quiet({"powertrain": "hybrid", "hp": 120}) and not VT.powerful_and_quiet({"powertrain": "gas", "hp": 500}) and not VT.powerful_and_quiet(None)
+    pts = drive(10, 38) + drive(30, 55, start=10) + drive(5, 38, start=40)
+
+    def weight(vehicle):
+        td = trip(pts)
+        if vehicle:
+            td.context["vehicle"] = vehicle
+        return next(e for e in detect(td, TH, CAL, OFF, DEFS, VT)["events"] if e.type == "speeding")
+    plain, quiet = weight(None), weight({"bodyType": "sedan", "powertrain": "electric"})
+    assert plain.weight == "medium" and quiet.weight == "high"
+    assert any("speed creeps up" in r for r in quiet.weight_reasons) and not any("speed creeps up" in r for r in plain.weight_reasons)
+
+
+def test_the_events_document_records_the_car():
+    from tripcoach.detect.run import events_document
+    td = trip(drive(20, 38)); td.context["vehicle"] = {"bodyType": "suv", "powertrain": "gas", "hp": 250}
+    assert events_document(td, detect(td, TH, CAL, OFF, DEFS, VT), "T")["vehicle"]["bodyType"] == "suv"
+    assert "vehicle" not in events_document(trip(drive(20, 38)), detect(trip(drive(20, 38)), TH, CAL, OFF, DEFS, VT), "T")
+
+
+def phone_th():
+    import copy
+    t = copy.deepcopy(TH)
+    t["school_zone_speeding"]["require_driver_confirmation"] = True
+    return t
+
+
+def test_phone_school_zone_is_only_a_question_until_the_driver_confirms_it():
+    pts = drive(8, 30, schoolZone="way/9", schoolZoneLimitMph=20.0, schoolZoneActive=True)
+    for status in ("mapped", "candidate"):                         # even a mapped rule is not enough on phone data
+        ob = rules.school_zone_speeding(trip(pts, schoolZones=zone_ctx(status)), phone_th(), OFF, [])[0]
+        assert ob.review_only and ob.could_be_cited is None
+    mapped = rules.school_zone_speeding(trip(pts, schoolZones=zone_ctx("mapped")), phone_th(), OFF, [])[0]
+    assert "not confirmed by you" in mapped.confidence_reason and mapped.review_reasons == ["school zone not confirmed by you"]
+    # The driver said yes: a possible violation, in soft words, on hours that are only likely active.
+    zones = zone_ctx("confirmed"); zones["way/9"]["limitSource"] = "driver"
+    e = rules.school_zone_speeding(trip(pts, schoolZones=zones), phone_th(), OFF, [])[0]
+    assert not e.review_only and e.title.startswith("Possible speeding in a school zone") and "likely active" in e.description
+    # A zone confirmed from a posted sign (config) keeps the plain wording; and without the policy nothing changes.
+    plain = rules.school_zone_speeding(trip(pts, schoolZones=zone_ctx("confirmed")), phone_th(), OFF, [])[0]
+    assert plain.title.startswith("Speeding in a school zone")
+    assert not rules.school_zone_speeding(trip(pts, schoolZones=zone_ctx("mapped")), TH, OFF, [])[0].review_only
+
+
+def test_zones_passed_in_likely_hours_are_listed_once_for_the_app_to_ask_about():
+    from tripcoach.detect.run import school_zones_passed
+    pts = drive(8, 15, schoolZone="way/9", schoolZoneLimitMph=20.0, schoolZoneActive=True)
+    assert school_zones_passed(trip(pts, schoolZones=zone_ctx("mapped"))) == [{"zoneId": "way/9", "school": "Oak School", "status": "mapped", "likelyActive": True}]
+    assert school_zones_passed(trip(pts, schoolZones=zone_ctx("confirmed"))) == []          # already answered
+    off = drive(8, 15, schoolZone="way/9", schoolZoneLimitMph=20.0, schoolZoneActive=False)
+    assert school_zones_passed(trip(off, schoolZones=zone_ctx("mapped"))) == []              # not in school hours

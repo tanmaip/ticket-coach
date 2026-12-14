@@ -89,10 +89,12 @@ def build_zones(osm, net, proj, segments: Dict[str, Any], cfg: Dict[str, Any], s
         mapped = [(_mapped_rule(net.ways[w].tags), w) for w in ways]
         mapped_hits = [(lim, rule, w) for (is_m, lim, rule), w in mapped if is_m]
         if entry is not None:
-            status, limit = "confirmed", float(entry.get("limit_mph") or default_limit)
+            driver = entry.get("by") == "driver"
+            own = entry.get("limit_mph") or (next((lim for lim, _, _ in mapped_hits if lim is not None), None) if driver else None)
+            status, limit = "confirmed", float(own or default_limit)
             if entry.get("way_ids"):
                 ways = [w for w in ways if w in set(int(x) for x in entry["way_ids"])] or ways
-            source = "config/confirmed_zones.yaml"
+            source = "driver" if driver else "config/confirmed_zones.yaml"
         elif mapped_hits:
             status = "mapped"
             limit = next((lim for lim, _, _ in mapped_hits if lim is not None), default_limit)
